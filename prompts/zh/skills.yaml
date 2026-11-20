@@ -13,6 +13,7 @@ files_header: "\n\n【引用文件】{files}（用 read_skill 的 file 参数按
 tools_hint: "\n\n（本回合可用工具：{tools}）"
 not_found: "没有名为「{name}」的技能。当前可用技能：{available}。"
 disabled: "技能「{name}」被用户停用了，用不了。当前可用技能：{available}。"
+not_mounted: "技能「{name}」不在这个伴侣挂载的技能里。当前可用技能：{available}。"
 unavailable: "技能服务没装配，暂时读不了技能，如实告诉用户。"
 broken: "技能「{name}」的内容读不了（{error}），如实告诉用户。"
 empty_list: "无"

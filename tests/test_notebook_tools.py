@@ -26,6 +26,15 @@ def _ctx(language: str = "zh", **args) -> ToolContext:
     return ToolContext(turn_id="turn-1", session_id="sess-nb", language=language, args=args)
 
 
+def _ctx_scoped(notebook_ids: list[str], **args) -> ToolContext:
+    return ToolContext(
+        turn_id="turn-1",
+        session_id="sess-nb",
+        config={"notebook_ids": notebook_ids},
+        args=args,
+    )
+
+
 async def test_write_note_creates_and_reuses_default_notebook(app_client):
     _client, app = app_client
     tool = WriteNoteTool()
@@ -145,6 +154,43 @@ async def test_list_notebook_truncates_long_record_and_limit(app_client):
     assert listed.ok is True
     assert "共 4 条" in listed.output
     assert len(listed.detail["records"]) == 2
+
+
+async def test_partner_notebook_scope_limits_read_and_write(app_client):
+    """伴侣只碰自己挂载的笔记本：不自动建本、不越界读别人的记录（§7.11）。"""
+    _client, app = app_client
+    first = await app.state.notebooks.create_notebook("一本")
+    second = await app.state.notebooks.create_notebook("二本")
+    await app.state.notebooks.add_record(
+        first.id, record_type="note", title="本里的一条", content_md="ok"
+    )
+    other_record = await app.state.notebooks.add_record(
+        second.id, record_type="note", title="别本的一条", content_md="secret"
+    )
+
+    # 只挂一本：不指定 notebook 也写进这一本，不新建
+    write = await WriteNoteTool().run(_ctx_scoped([first.id], content="伴侣记下的"))
+    assert write.ok is True
+    assert write.detail["notebook_id"] == first.id
+    assert write.detail["notebook_created"] is False
+
+    listed = await ListNotebookTool().run(_ctx_scoped([first.id]))
+    assert [item["notebook_id"] for item in listed.detail["notebooks"]] == [first.id]
+
+    denied_list = await ListNotebookTool().run(_ctx_scoped([first.id], notebook=second.id))
+    assert denied_list.ok is False and "不在这个伴侣" in denied_list.output
+    denied_record = await ListNotebookTool().run(_ctx_scoped([first.id], record_id=other_record.id))
+    assert denied_record.ok is False and "不在这个伴侣" in denied_record.output
+
+    # 未挂载的名字不许顺手建新本
+    denied_new = await WriteNoteTool().run(_ctx_scoped([first.id], notebook="新本", content="x"))
+    assert denied_new.ok is False and "不在这个伴侣" in denied_new.output
+    assert len(await app.state.notebooks.list_notebooks()) == 2
+
+    # 一本都没挂：明确拒绝；挂多本又没点名：要求指定
+    assert (await WriteNoteTool().run(_ctx_scoped([], content="x"))).ok is False
+    ambiguous = await WriteNoteTool().run(_ctx_scoped([first.id, second.id], content="x"))
+    assert ambiguous.ok is False and "指定" in ambiguous.output
 
 
 async def test_mount_flags(app_client):

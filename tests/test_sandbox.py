@@ -32,6 +32,15 @@ def _ctx(**args) -> ToolContext:
     return ToolContext(turn_id="turn-test", session_id="sess-test", args=dict(args))
 
 
+def _ctx_in(workspace_root, **args) -> ToolContext:
+    return ToolContext(
+        turn_id="turn-test",
+        session_id="sess-test",
+        config={"workspace_root": str(workspace_root)},
+        args=dict(args),
+    )
+
+
 # ---- 沙箱服务 ----
 
 
@@ -113,6 +122,24 @@ async def test_cwd_subdir_works(tmp_home):
     assert nested.read_text(encoding="utf-8") == "ok"
 
 
+async def test_sandbox_uses_partner_workspace_root(tmp_home):
+    partner_root = tmp_home / "data" / "partners" / "pt-12345678" / "workspace"
+    result = await get_sandbox_service().run(
+        ExecRequest(
+            code="from pathlib import Path; Path('made.txt').write_text('ok')",
+            workspace_root=str(partner_root),
+        )
+    )
+    assert result.ok is True
+    assert (partner_root / "made.txt").read_text(encoding="utf-8") == "ok"
+
+    outside = await get_sandbox_service().run(
+        ExecRequest(code="print(1)", workspace_root=str(tmp_home / "outside"))
+    )
+    assert outside.ok is False
+    assert "越界" in (outside.error or "")
+
+
 async def test_env_whitelist_excludes_credentials(tmp_home, monkeypatch):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-secret-should-not-leak")
     monkeypatch.setenv("http_proxy", "http://proxy.local:8080")
@@ -188,6 +215,34 @@ async def test_file_tools_reject_traversal(tmp_home):
     assert "越界" in read.output
     write = await WriteWorkspaceFileTool().run(_ctx(path="../../evil.txt", content="x"))
     assert write.ok is False
+
+
+async def test_partner_workspace_isolates_file_tools(tmp_home):
+    partner_root = tmp_home / "data" / "partners" / "pt-12345678" / "workspace"
+    write = await WriteWorkspaceFileTool().run(
+        _ctx_in(partner_root, path="notes/hello.txt", content="伴侣的工作区")
+    )
+    assert write.ok is True
+    assert (partner_root / "notes" / "hello.txt").read_text(encoding="utf-8") == "伴侣的工作区"
+    # 主人主工作区里不能出现同名文件
+    assert not (tmp_home / "data" / "user" / "workspace" / "notes" / "hello.txt").exists()
+
+    read = await ReadWorkspaceFileTool().run(_ctx_in(partner_root, path="notes/hello.txt"))
+    assert read.ok is True
+    assert read.output == "伴侣的工作区"
+
+    listing = await ListWorkspaceTool().run(_ctx_in(partner_root, path="notes"))
+    assert listing.ok is True
+    assert "hello.txt" in listing.output
+
+
+async def test_workspace_root_outside_data_is_rejected(tmp_home):
+    result = await WriteWorkspaceFileTool().run(
+        _ctx_in(tmp_home / "outside", path="evil.txt", content="x")
+    )
+    assert result.ok is False
+    assert "越界" in result.output
+    assert not (tmp_home / "outside" / "evil.txt").exists()
 
 
 async def test_read_missing_file(tmp_home):

@@ -7,7 +7,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from nnnu.core.tool_protocol import ToolContext
-from nnnu.services.memory import trace
+from nnnu.services.memory import paths, trace
 from nnnu.services.memory.models import MemoryEntry
 from nnnu.services.memory.service import MemoryService, set_memory_service
 from nnnu.services.memory.state import doc_key
@@ -141,6 +141,50 @@ async def test_write_memory_appends_with_l1_ref(service):
     again = await WriteMemoryTool().run(_ctx(text="用户在做信号处理方向的学习"))
     assert again.ok is True and again.detail == {"duplicate": True}
     assert len(service.store.load("l2", "chat").entries) == 1
+
+
+async def test_partner_surface_scopes_writes_and_reads_owner_memory(service):
+    """§7.11：伴侣读主人 L2/L3，但只写自己的 `partner_<id>` 分面。"""
+    partner = paths.partner_surface("pt-12345678")
+    assert partner == "partner_pt_12345678"
+    assert paths.partner_surface("PT-ABCDEF12") == "partner_pt_abcdef12"
+
+    _seed_entry(service, "l3", "profile", "用户在做信号处理方向的学习", ["L2:chat#mem-1a2b3c4d"])
+    _seed_entry(service, "l2", "chat", "主人偏好先看结论", ["L1:chat/2026-09.jsonl#3"])
+
+    await service.begin_turn("turn-partner", "sess-partner", partner, "你好")
+    write = await WriteMemoryTool().run(_ctx(turn_id="turn-partner", text="主人最近在准备考试"))
+    assert write.ok is True
+    assert write.detail["surface"] == partner
+    assert [entry.text for entry in service.store.load("l2", partner).entries] == [
+        "主人最近在准备考试"
+    ]
+    # 主人自己的分面没被写
+    assert [entry.text for entry in service.store.load("l2", "chat").entries] == [
+        "主人偏好先看结论"
+    ]
+    # L1 也落在伴侣分面下，引用能解析
+    ref_body = service.store.load("l2", partner).entries[0].refs[0][len("L1:") :]
+    assert ref_body.startswith(f"{partner}/")
+    assert trace.resolve_ref(service.data_root, ref_body) is not None
+
+    # 默认读：主人 L3 + 主人 chat L2 + 自己的 L2
+    read = await ReadMemoryTool().run(_ctx(turn_id="turn-partner"))
+    assert read.detail["surfaces"] == ["chat", partner]
+    assert "信号处理" in read.output
+    assert "先看结论" in read.output
+    assert "准备考试" in read.output
+
+    # 写主人分面 / 别的伴侣分面都被拒
+    to_owner = await WriteMemoryTool().run(
+        _ctx(turn_id="turn-partner", text="偷偷写进主人分面", surface="chat")
+    )
+    assert to_owner.ok is False and "只能写自己的" in to_owner.output
+    other = paths.partner_surface("pt-99999999")
+    assert (
+        await WriteMemoryTool().run(_ctx(turn_id="turn-partner", text="x", surface=other))
+    ).ok is False
+    assert (await ReadMemoryTool().run(_ctx(turn_id="turn-partner", surface=other))).ok is False
 
 
 async def test_write_memory_banned_and_limits(service):

@@ -28,6 +28,7 @@ from nnnu.api.routers import (
     mcp,
     memory,
     notebooks,
+    partners,
     plugins,
     questions,
     renders,
@@ -94,6 +95,11 @@ def create_app() -> FastAPI:
         from nnnu.services.files.service import AttachmentsService
         from nnnu.services.learning.service import LearningService, set_learning_service
         from nnnu.services.notebooks.service import NotebookService, set_notebook_service
+        from nnnu.services.partners.channels.feishu import FeishuAdapter
+        from nnnu.services.partners.channels.qq import QQAdapter
+        from nnnu.services.partners.channels.weixin import WeixinAdapter
+        from nnnu.services.partners.runtime import PartnerRuntime, set_partner_runtime
+        from nnnu.services.partners.service import PartnerService, set_partner_service
         from nnnu.services.question_bank.service import QuestionBankService, set_question_bank
         from nnnu.services.research.service import ResearchService, set_research_service
         from nnnu.services.sessions.db import Database
@@ -135,6 +141,11 @@ def create_app() -> FastAPI:
         agents_service = AgentService()
         set_agent_service(agents_service)
         _app.state.agents = agents_service
+        # Partner 伴侣（§7.11 P13，schema v18）：配置在 data/partners/<id>/，
+        # 渠道密钥在 user-secrets；单例给路由与后续 IM 入站共用
+        partners_service = PartnerService()
+        set_partner_service(partners_service)
+        _app.state.partners = partners_service
         # 导入的历史会话（§7.12 第三刀）：库里记元数据、正文在 user/agents/imports/；
         # 它要一个 DB（连接配置那边不用库，这份用），所以是独立的一个服务
         imports_service = AgentImportService(db)
@@ -174,6 +185,29 @@ def create_app() -> FastAPI:
         _app.state.runtime = TurnRuntimeManager(
             sessions=session_manager, costs=cost_service, orchestrator=orchestrator
         )
+        # Partner 入站收敛点（§7.11 P13）：渠道适配器把标准化的消息交给它，
+        # 它复用同一条 TurnRuntime 回合链路；渠道适配器在后续装配时 register。
+        partner_runtime = PartnerRuntime(
+            runtime=_app.state.runtime,
+            sessions=session_manager,
+            partners=partners_service,
+        )
+        set_partner_runtime(partner_runtime)
+        _app.state.partner_runtime = partner_runtime
+        # 飞书走 webhook：适配器只负责解析/发消息，事件由路由转进来
+        feishu_adapter = FeishuAdapter(runtime=partner_runtime, partners=partners_service)
+        partner_runtime.register_adapter(feishu_adapter)
+        _app.state.feishu_adapter = feishu_adapter
+        # QQ 走 NapCat 反向 WS：连接由 WebSocket 路由交进来，适配器登记后收发共用
+        qq_adapter = QQAdapter(runtime=partner_runtime, partners=partners_service)
+        partner_runtime.register_adapter(qq_adapter)
+        _app.state.qq_adapter = qq_adapter
+        # 微信走 iLink：扫码拿 bot_token 落密钥文件，之后后台长轮询收私聊。
+        # 启动时只给「已登录且启用」的伴侣拉轮询，不联网等任何一人
+        weixin_adapter = WeixinAdapter(runtime=partner_runtime, partners=partners_service)
+        partner_runtime.register_adapter(weixin_adapter)
+        _app.state.weixin_adapter = weixin_adapter
+        weixin_adapter.start()
         # cron 调度：到点任务以新回合执行（§7.2），装配进 app.state 供工具层取用
         from nnnu.services.cron.scheduler import CronService, set_cron_service
 
@@ -288,6 +322,11 @@ def create_app() -> FastAPI:
         set_skill_service(None)
         set_agent_service(None)
         set_agent_import_service(None)
+        partner_runtime_on_shutdown = getattr(_app.state, "partner_runtime", None)
+        if partner_runtime_on_shutdown is not None:
+            await partner_runtime_on_shutdown.close()
+        set_partner_runtime(None)
+        set_partner_service(None)
         set_co_writer_service(None)
         set_learning_service(None)
         set_research_service(None)
@@ -334,6 +373,7 @@ def create_app() -> FastAPI:
     app.include_router(mcp.router)
     app.include_router(cli_apps.router)
     app.include_router(agents.router)
+    app.include_router(partners.router)
     app.include_router(co_writer.router)
     app.include_router(book.router)
     app.include_router(questions.router)

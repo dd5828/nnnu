@@ -53,6 +53,7 @@ class CodeExecutionTool(BaseTool):
             code=str(ctx.args.get("code", "")),
             timeout_s=float(ctx.args.get("timeout_seconds", 30)),
             allow_network=bool(ctx.args.get("allow_network", False)),
+            workspace_root=str(ctx.config.get("workspace_root") or ""),
             turn_id=ctx.turn_id,
             session_id=ctx.session_id,
         )

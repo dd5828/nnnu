@@ -94,9 +94,11 @@ class ChatOrchestrator:
             bus.turn_id,
         )
         if self._l1_sink is not None:
+            # 记忆分面默认跟能力走；伴侣回合由 config 指定自己的 partner 分面（§7.11）
+            surface = str(ctx.config.get("memory_surface") or ctx.capability)
             try:  # 埋点失败绝不拖累回合（sink 内也自带一道兜底）
                 await self._l1_sink.begin_turn(
-                    bus.turn_id, ctx.session.id, ctx.capability, ctx.message.content
+                    bus.turn_id, ctx.session.id, surface, ctx.message.content
                 )
             except Exception:
                 logger.exception("L1 begin_turn 失败（turn=%s）", bus.turn_id)

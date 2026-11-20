@@ -293,6 +293,15 @@ async def test_update_l3_synthesizes_from_l2_entries(tmp_path):
     await update_mode.update_l3(host, ("chat",))
 
 
+async def test_update_l3_empty_scope_does_not_fall_back_to_all(tmp_path):
+    """只有伴侣私有分面时 owner_scope 是空元组：L3 必须原样不动（不跨伴侣泄漏）。"""
+    host = _make(tmp_path)
+    await _add_l2_entry(host, "伴侣自己记下的事实", ["L1:chat/2026-09.jsonl#1"], "mem-11111111")
+    install_scripted(lambda: ScriptedLLM([]))  # 一旦调 LLM 就炸
+    await update_mode.update_l3(host, ())
+    assert host.store.load("l3", "profile").entries == []
+
+
 # ---- audit：引用对账 ----
 
 

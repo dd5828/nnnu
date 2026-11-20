@@ -111,6 +111,40 @@ async def test_imagegen_b64_saved_to_workspace(tmp_home):
     assert saved.is_file()
 
 
+async def test_imagegen_saves_into_partner_workspace(tmp_home):
+    """伴侣回合传自己的根：生成图落伴侣 workspace，不落主人主工作区（§7.11）。"""
+    get_settings_service().save_area("models", {"image_model": "dall-e-3"})
+    partner_root = tmp_home / "data" / "partners" / "pt-12345678" / "workspace"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"b64_json": PNG_1PX}]})
+
+    result = await media_service.generate_image(
+        "一只猫",
+        transport=httpx.MockTransport(handler),
+        workspace_root=str(partner_root),
+    )
+    assert result.ok is True
+    assert result.path is not None
+    assert (partner_root / result.path).is_file()
+    assert not (tmp_home / "data" / "user" / "workspace" / result.path).exists()
+
+
+async def test_imagegen_rejects_workspace_outside_data(tmp_home):
+    get_settings_service().save_area("models", {"image_model": "dall-e-3"})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"b64_json": PNG_1PX}]})
+
+    result = await media_service.generate_image(
+        "一只猫",
+        transport=httpx.MockTransport(handler),
+        workspace_root=str(tmp_home / "outside"),
+    )
+    assert result.ok is False
+    assert "越界" in (result.error or "")
+
+
 async def test_imagegen_tool_no_model_path(tmp_home):
     """工具层未配置模型时的报错面（成功路径在服务层用 MockTransport 覆盖）。"""
     get_settings_service().save_area("models", {"image_model": ""})

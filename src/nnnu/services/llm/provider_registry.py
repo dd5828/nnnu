@@ -39,6 +39,12 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         models=[
             ModelInfo(id="deepseek-chat", context_window=131072, temperature_max=1.5),
             ModelInfo(id="deepseek-reasoner", context_window=131072),
+            ModelInfo(
+                id="deepseek-flash",
+                context_window=1000000,
+                capabilities={"chat", "tool_calling", "vision"},
+            ),
+            ModelInfo(id="deepseek-v4-pro", context_window=1000000),
         ],
     ),
     ProviderSpec(

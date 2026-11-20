@@ -38,6 +38,7 @@ class ExecTool(BaseTool):
             command=str(ctx.args.get("command", "")),
             timeout_s=float(ctx.args.get("timeout_seconds", 30)),
             allow_network=True,  # 请求联网；服务层按设置里的总开关决定是否真放行（§11.2）
+            workspace_root=str(ctx.config.get("workspace_root") or ""),
             turn_id=ctx.turn_id,
             session_id=ctx.session_id,
         )

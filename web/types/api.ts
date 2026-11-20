@@ -1584,3 +1584,155 @@ export interface AgentImportResult {
   skipped: { path: string; reason: string }[];
   truncated: boolean;
 }
+
+// ---- IM 伴侣（§7.11 P13）：配置、渠道 schema 与 IM 会话 ----
+
+/** 密钥只回掩码摘要；`pending` 保留给「先探测再生效」类字段，渠道这里通常 false。 */
+export interface PartnerChannelSecret {
+  set: boolean;
+  masked: string | null;
+  pending: boolean;
+}
+
+/** `GET /api/v1/partners` 里的渠道视图（与 spec.ChannelKind + 服务层计算字段对齐）。 */
+export interface PartnerChannelView {
+  kind: string;
+  display_name: string;
+  mode: "webhook" | "long_connection" | "qr" | "reverse_ws";
+  /** 平台侧要填的回调地址；空串 = 不需要（微信扫码） */
+  entrypoint: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+  secrets: Record<string, PartnerChannelSecret>;
+}
+
+/** 伴侣配置 + 人格 + 工作区 + 渠道掩码视图。 */
+export interface Partner {
+  id: string;
+  name: string;
+  model: string | null;
+  kb_ids: string[];
+  skill_names: string[];
+  notebook_ids: string[];
+  allowlist: string[];
+  allow_first_sender: boolean;
+  tools_enabled: string[];
+  tools_disabled: string[];
+  channels: PartnerChannelView[];
+  soul: string;
+  workspace: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PartnerListResponse {
+  partners: Partner[];
+}
+
+export interface PartnerResponse {
+  partner: Partner;
+}
+
+export type PartnerChannelFieldType =
+  | "string"
+  | "secret"
+  | "bool"
+  | "int"
+  | "choice"
+  | "string_list";
+
+/** 渠道字段声明（后端 `ChannelField`）；前端只按 type 渲染，不认具体渠道字段名。 */
+export interface PartnerChannelField {
+  key: string;
+  type: PartnerChannelFieldType;
+  label: string;
+  label_key: string;
+  description: string;
+  required: boolean;
+  default: unknown;
+  choices: string[] | null;
+}
+
+export interface PartnerChannelKindMeta {
+  kind: string;
+  display_name: string;
+  mode: PartnerChannelView["mode"];
+  fields: PartnerChannelField[];
+}
+
+export interface PartnerChannelSchemaResponse {
+  channels: PartnerChannelKindMeta[];
+  soul_template: string;
+}
+
+/** 伴侣的 IM 会话（`GET /partners/{id}/sessions`，字段同 Session）。 */
+export interface PartnerSession {
+  id: string;
+  title: string;
+  capability: string;
+  model: string | null;
+  partner_id: string | null;
+  partner_conversation: string | null;
+  /** 这条会话来自哪个渠道（feishu / weixin / qq）；老会话可能还是 null */
+  partner_channel: string | null;
+  language: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PartnerSessionsResponse {
+  partner_id: string;
+  partner_name: string;
+  sessions: PartnerSession[];
+}
+
+/** 一条 IM 消息（`GET /sessions/{id}` 的 messages；只读浏览用）。 */
+export interface PartnerMessage {
+  id: string;
+  session_id: string;
+  role: "user" | "assistant" | "tool" | "system";
+  content: string;
+  thinking: string | null;
+  tool_calls: Record<string, unknown>[];
+  citations: Record<string, unknown>[];
+  cost: Record<string, unknown> | null;
+  metadata: Record<string, unknown>;
+  created_at: number;
+}
+
+export interface PartnerSessionDetail extends PartnerSession {
+  messages: PartnerMessage[];
+}
+
+/** `POST /partners/{id}/sessions/{sid}/reply`：代回复成功后落库的那条消息。 */
+export interface PartnerReplyResponse {
+  message: PartnerMessage;
+}
+
+export interface PartnerWeixinLogin {
+  status: string;
+  qrcode: string;
+  qr_url: string;
+  qr_image: string;
+  verify_needed: boolean;
+  error: string;
+}
+
+export interface PartnerWeixinLoginResponse {
+  login: PartnerWeixinLogin;
+}
+
+export interface PartnerWeixinStatus {
+  partner_id: string;
+  enabled: boolean;
+  logged_in: boolean;
+  bot_id: string;
+  status: "connected" | "logged_out" | "expired";
+  last_error: string;
+  polling: boolean;
+  login: PartnerWeixinLogin;
+}
+
+export interface PartnerWeixinStatusResponse {
+  status: PartnerWeixinStatus;
+}

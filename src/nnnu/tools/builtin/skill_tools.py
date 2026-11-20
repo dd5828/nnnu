@@ -63,9 +63,19 @@ class ReadSkillTool(BaseTool):
             enabled = await service.enabled_names()
         except Exception:  # 库读不动就按「无启用技能」拒绝，别把回合拖挂
             enabled = []
+        selected = ctx.config.get("skill_names")
+        scoped = isinstance(selected, list)
+        if isinstance(selected, list):  # 伴侣回合：只认它挂载的技能
+            wanted = {str(name) for name in selected}
+            enabled = [name for name in enabled if name in wanted]
         available = _list_text(enabled, ctx)
         name = str(ctx.args.get("name") or "").strip()
         if not name or name not in enabled:
+            if scoped:
+                # 伴侣选过别的技能但没选它：说「没挂载」，别谎称全局停用
+                return ToolResult(
+                    ok=False, output=_render(ctx, "not_mounted", name=name, available=available)
+                )
             try:
                 known = await service.exists(name) if name else False
             except Exception:

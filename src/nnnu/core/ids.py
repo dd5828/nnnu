@@ -39,6 +39,7 @@ KNOWN_PREFIXES = (
     "src",  # 一个外部源绑定（GitHub，§7.9 P14）——走 new_id
     "vault",  # 一个 Obsidian 库挂载记录（§7.9 P14）——走 new_id
     "mnd",  # 一台 MarginNote 4 配对设备（§7.9 P14）——走 new_id
+    "pt",  # 一个 Partner 伴侣（§7.11 P13）——走 new_id
 )
 
 

@@ -361,6 +361,19 @@ async def test_l1_sink_gets_begin_and_record():
     assert any(e.type == StreamEventType.DONE for e in events)
 
 
+async def test_l1_sink_uses_memory_surface_config_override():
+    """伴侣回合把记忆分面从能力名 chat 换成自己的 partner_<id>（§7.11）。"""
+    sink = _RecordingSink()
+    orchestrator = ChatOrchestrator(capabilities=_SinkRegistry(), tools=None, l1_sink=sink)
+    ctx = _context("你好")
+    ctx.config["memory_surface"] = "partner_pt_12345678"
+    bus = StreamBus("turn-partner", session_id="sess-1")
+
+    await orchestrator.handle(ctx, bus)
+
+    assert sink.begins == [("turn-partner", "sess-1", "partner_pt_12345678", "你好")]
+
+
 async def test_l1_sink_failure_does_not_break_turn():
     sink = _RecordingSink(explode=True)
     orchestrator = ChatOrchestrator(capabilities=_SinkRegistry(), tools=None, l1_sink=sink)

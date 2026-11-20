@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import fitz
+import pytest
 
 from nnnu.services.files.service import MAX_UPLOAD_BYTES
 from nnnu.services.llm.factory import install_scripted, uninstall_scripted
@@ -218,7 +219,8 @@ async def test_image_ignored_without_vision_model(client):
     assert "image_url" not in user_content
 
 
-async def test_image_injected_for_vision_model(client):
+@pytest.mark.parametrize("model", ["openai:gpt-4o", "deepseek:deepseek-flash"])
+async def test_image_injected_for_vision_model(client, model):
     upload = await _upload(client, "图.png", PNG_1PX, "image/png")
     attachment = upload.json()
 
@@ -236,7 +238,7 @@ async def test_image_injected_for_vision_model(client):
             json={
                 "session_id": "sess-att",
                 "message": "看图",
-                "model": "openai:gpt-4o",
+                "model": model,
                 "attachments": [{"id": attachment["id"], "name": "图.png", "mime": "image/png"}],
             },
         )

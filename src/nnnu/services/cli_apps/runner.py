@@ -80,6 +80,7 @@ async def run_app(
     timeout_s: float | None = None,
     session_id: str = "",
     turn_id: str = "",
+    workspace_root: str = "",
 ) -> RunResult:
     """跑一次应用；所有失败都落成一条能读的说明（工具层照原样回给模型）。
 
@@ -113,6 +114,7 @@ async def run_app(
         cwd_relative="",
         allow_network=entry.network,
         env=extra_env,
+        workspace_root=workspace_root,
         session_id=session_id,
         turn_id=turn_id,
     )

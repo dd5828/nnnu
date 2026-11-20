@@ -12,8 +12,8 @@ from dataclasses import dataclass
 
 import httpx
 
-from nnnu.runtime import home
 from nnnu.services.settings.service import get_settings_service
+from nnnu.services.workspaces import WorkspaceError, resolve_workspace_root
 
 TIMEOUT_S = 120.0
 
@@ -41,8 +41,13 @@ async def generate_image(
     *,
     size: str = "1024x1024",
     transport: httpx.AsyncBaseTransport | None = None,
+    workspace_root: str = "",
 ) -> ImageResult:
-    """OpenAI 兼容 images/generations；未配置模型时返回明确错误。"""
+    """OpenAI 兼容 images/generations；未配置模型时返回明确错误。
+
+    图片落 `workspace_root/generated/`：网页主线是 data/user/workspace，伴侣是自己的
+    workspace，生成完文件工具能在同一个根里找到。
+    """
     from nnnu.services.llm.factory import resolve_model_config
 
     model = _configured_image_model()
@@ -78,7 +83,10 @@ async def generate_image(
             raw = base64.b64decode(b64)
         except ValueError:
             return ImageResult(ok=False, error="图片数据解码失败")
-        generated = home.get_data_root() / "user" / "workspace" / "generated"
+        try:
+            generated = resolve_workspace_root(workspace_root) / "generated"
+        except WorkspaceError as exc:
+            return ImageResult(ok=False, error=str(exc))
         generated.mkdir(parents=True, exist_ok=True)
         path = generated / f"image_{int(time.time() * 1000)}.png"
         path.write_bytes(raw)

@@ -14,6 +14,7 @@ files_header: "\n\n[Reference files] {files} (read on demand via read_skill's fi
 tools_hint: "\n\n(Tools available this turn: {tools})"
 not_found: "There is no skill named \"{name}\". Currently available skills: {available}."
 disabled: "Skill \"{name}\" is disabled by the user; do not use it. Currently available skills: {available}."
+not_mounted: "Skill \"{name}\" is not mounted for this partner. Currently available skills: {available}."
 unavailable: "The skill service is not wired up, so skills cannot be read right now; tell the user honestly."
 broken: "Skill \"{name}\" cannot be read ({error}); tell the user honestly."
 empty_list: "none"

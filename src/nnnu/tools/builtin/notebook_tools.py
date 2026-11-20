@@ -30,24 +30,53 @@ def _default_name(language: str) -> str:
     return DEFAULT_NOTEBOOK_NAMES.get(language, DEFAULT_NOTEBOOK_NAMES["zh"])
 
 
+def _notebook_scope(ctx: ToolContext) -> set[str] | None:
+    """伴侣回合的笔记本白名单（config 带 notebook_ids）；None = 不限制。
+
+    空集合表示「一本都没挂」——要拒绝，不能回落到全量或默认本。
+    """
+    value = ctx.config.get("notebook_ids")
+    if not isinstance(value, list):
+        return None
+    return {str(item) for item in value}
+
+
 async def _resolve_target(
-    service: NotebookService, requested: str, language: str
+    service: NotebookService,
+    requested: str,
+    language: str,
+    scope: set[str] | None = None,
 ) -> tuple[str, str, bool]:
     """找到（或建出）目标本 → (notebook_id, notebook_name, created)。
 
     requested 为空用默认本；给了名称/id 先查，查不到的**名称**自动创建；
     形如 nb- 却查不到的按 id 处理（报不存在，不莫名建一个叫 nb-xxx 的本）。
+
+    伴侣回合传了 scope：只在这些本里找，不自动建新本；没指定且挂了多本时要求
+    模型点名，避免随手把内容写进第一本。
     """
+    notebooks = await service.list_notebooks()
+    if scope is not None:
+        notebooks = [notebook for notebook in notebooks if notebook.id in scope]
+        if not notebooks:
+            raise NotebookError("这个伴侣没有挂载笔记本，先在伴侣页选一本")
     if not requested:
+        if scope is not None:
+            if len(notebooks) != 1:
+                raise NotebookError("这个伴侣挂了多个笔记本，请用 notebook 参数指定写哪一本")
+            notebook = notebooks[0]
+            return notebook.id, notebook.name, False
         target_name = _default_name(language)
-        for notebook in await service.list_notebooks():
+        for notebook in notebooks:
             if notebook.name == target_name:
                 return notebook.id, notebook.name, False
         created = await service.create_notebook(target_name)
         return created.id, created.name, True
-    for notebook in await service.list_notebooks():
+    for notebook in notebooks:
         if notebook.id == requested or notebook.name == requested:
             return notebook.id, notebook.name, False
+    if scope is not None:
+        raise NotebookError(f"笔记本「{requested}」不在这个伴侣挂载的笔记本里")
     if requested.startswith("nb-"):
         raise NotebookError(f"笔记本 {requested} 不存在")
     created = await service.create_notebook(requested)  # 名称非法由服务层校验报错
@@ -83,7 +112,10 @@ class WriteNoteTool(BaseTool):
             return ToolResult(ok=False, output=str(exc))
         try:
             notebook_id, notebook_name, created = await _resolve_target(
-                service, str(ctx.args.get("notebook") or "").strip(), ctx.language
+                service,
+                str(ctx.args.get("notebook") or "").strip(),
+                ctx.language,
+                _notebook_scope(ctx),
             )
             record = await service.add_record(
                 notebook_id,
@@ -140,21 +172,28 @@ class ListNotebookTool(BaseTool):
         except RuntimeError as exc:
             return ToolResult(ok=False, output=str(exc))
         try:
+            scope = _notebook_scope(ctx)
             record_id = str(ctx.args.get("record_id") or "").strip()
             if record_id:
-                return await self._read_record(service, record_id)
+                return await self._read_record(service, record_id, scope)
             requested = str(ctx.args.get("notebook") or "").strip()
             if requested:
-                return await self._list_records(service, requested, _clamp(ctx.args.get("limit")))
-            return await self._list_notebooks(service)
+                return await self._list_records(
+                    service, requested, _clamp(ctx.args.get("limit")), scope
+                )
+            return await self._list_notebooks(service, scope)
         except Exception as exc:
             logger.exception("list_notebook 失败")
             return ToolResult(ok=False, output=f"读取笔记本失败：{exc}")
 
-    async def _read_record(self, service: NotebookService, record_id: str) -> ToolResult:
+    async def _read_record(
+        self, service: NotebookService, record_id: str, scope: set[str] | None
+    ) -> ToolResult:
         record = await service.get_record(record_id)
         if record is None:
             return ToolResult(ok=False, output=f"记录 {record_id} 不存在。")
+        if scope is not None and record.notebook_id not in scope:
+            return ToolResult(ok=False, output=f"记录 {record_id} 不在这个伴侣挂载的笔记本里。")
         notebook = await service.get_notebook(record.notebook_id)
         text = record.content_md
         cut = len(text) > RECORD_FULL_CHARS
@@ -167,14 +206,24 @@ class ListNotebookTool(BaseTool):
         )
 
     async def _list_records(
-        self, service: NotebookService, requested: str, limit: int
+        self,
+        service: NotebookService,
+        requested: str,
+        limit: int,
+        scope: set[str] | None,
     ) -> ToolResult:
         target = None
         for notebook in await service.list_notebooks():
+            if scope is not None and notebook.id not in scope:
+                continue
             if notebook.id == requested or notebook.name == requested:
                 target = notebook
                 break
         if target is None:
+            if scope is not None:
+                return ToolResult(
+                    ok=False, output=f"笔记本「{requested}」不在这个伴侣挂载的笔记本里。"
+                )
             return ToolResult(ok=False, output=f"笔记本「{requested}」不存在。")
         records = await service.list_records(target.id)
         if not records:
@@ -200,8 +249,16 @@ class ListNotebookTool(BaseTool):
             },
         )
 
-    async def _list_notebooks(self, service: NotebookService) -> ToolResult:
+    async def _list_notebooks(self, service: NotebookService, scope: set[str] | None) -> ToolResult:
         notebooks = await service.list_notebooks()
+        if scope is not None:
+            notebooks = [notebook for notebook in notebooks if notebook.id in scope]
+            if not notebooks:
+                return ToolResult(
+                    ok=True,
+                    output="这个伴侣没有挂载笔记本。",
+                    detail={"notebooks": []},
+                )
         if not notebooks:
             return ToolResult(ok=True, output="还没有任何笔记本。", detail={"notebooks": []})
         lines = ["笔记本列表："]

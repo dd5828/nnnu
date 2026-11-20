@@ -49,7 +49,12 @@ from pathlib import Path
 #     连接配置本身不进库（JSON 文件，同 MCP/CLI Apps 的口径）。
 # v17：学习路径模式——learning_paths 补 mode（learn 学习新知识 / consolidate 学习巩固）。
 #     老行默认 learn：学习路径的本意是学新知识（先讲后测），巩固模式是按需另建的。
-SCHEMA_VERSION = "17"
+# v18：Partner 伴侣（§7.11 P13）——sessions 补 partner_id / partner_conversation。
+#     同一条 IM 会话（同一个伴侣 + 同一个渠道会话键）始终复用同一条 nnnu 会话，
+#     网页侧栏只列 partner_id IS NULL 的主线会话，伴侣会话在伴侣页里单独看。
+# v19：Partner 会话补 partner_channel——网页端代回复要按渠道选适配器。飞书的
+#     partner_conversation 就是 chat_id（不带渠道前缀），光看会话键分不出是哪家。
+SCHEMA_VERSION = "19"
 
 MIGRATIONS: dict[str, list[str]] = {
     "2": [
@@ -405,6 +410,27 @@ MIGRATIONS: dict[str, list[str]] = {
     "17": [
         "ALTER TABLE learning_paths ADD COLUMN mode TEXT NOT NULL DEFAULT 'learn'",
     ],
+    # 注意：ADD COLUMN 不是幂等语句（同 v9/v11/v12/v17），崩在「DDL 已应用、版本文件
+    # 还没写」之间要把 data/system/schema_version.txt 退回 v17 重跑。
+    "18": [
+        # 归属伴侣（pt-…）；NULL = 网页主线会话。软引用：删伴侣不回头删会话，
+        # 聊天记录本身仍是用户数据；当前还没有入口浏览这些孤儿会话，留给后续恢复/导出。
+        "ALTER TABLE sessions ADD COLUMN partner_id TEXT",
+        # 渠道内的会话键（Feishu chat_id / 微信 peer / QQ 群号或私聊 id）：
+        # 同一伴侣在不同微信群里的对话互不串台，各是一条 nnnu 会话。
+        "ALTER TABLE sessions ADD COLUMN partner_conversation TEXT",
+        # 同一伴侣 + 同一渠道会话只能对应一条 nnnu 会话：入站消息并发时
+        # 「先查再建」会撞车，唯一索引是最后一道保证（NULL 的网页会话不受约束）。
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_partner "
+        "ON sessions(partner_id, partner_conversation) WHERE partner_id IS NOT NULL",
+    ],
+    # 注意：ADD COLUMN 不是幂等语句（同 v9/v11/v12/v17/v18），崩在「DDL 已应用、版本文件
+    # 还没写」之间要把 data/system/schema_version.txt 退回 v18 重跑。
+    "19": [
+        # 会话所属渠道（feishu / weixin / qq）：网页端「代回复」按它选适配器。
+        # 入站时顺手写入；v18 的老会话第一次再收到消息时补上。
+        "ALTER TABLE sessions ADD COLUMN partner_channel TEXT",
+    ],
 }
 
 # 每级迁移应落地的产物——启动自检清单（见 _verify）。
@@ -439,6 +465,8 @@ EXPECTED_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
     "12": (("messages", "metadata"),),
     "16": (("sessions", "agent_connection"),),
     "17": (("learning_paths", "mode"),),
+    "18": (("sessions", "partner_id"), ("sessions", "partner_conversation")),
+    "19": (("sessions", "partner_channel"),),
 }
 
 

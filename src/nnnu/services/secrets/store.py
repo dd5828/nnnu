@@ -83,12 +83,23 @@ class SecretsStore:
             data["keys"][name] = pending
         self._save(domain, data)
 
+    def set_active(self, domain: str, name: str, raw: str) -> None:
+        """直接写正式槽（没有「先探测再生效」流程的密钥，如伴侣渠道凭据）。"""
+        data = self._load(domain)
+        data["keys"][name] = raw
+        data["pending"].pop(name, None)
+        self._save(domain, data)
+
     def clear(self, domain: str, name: str) -> None:
         """删除正式槽与 pending 槽（草稿动作 clear 在 apply 成功后调用）。"""
         data = self._load(domain)
         data["keys"].pop(name, None)
         data["pending"].pop(name, None)
         self._save(domain, data)
+
+    def clear_domain(self, domain: str) -> None:
+        """整域删除（删伴侣时调用）；域名字符串由调用方构造，不接受外部输入。"""
+        self._path(domain).unlink(missing_ok=True)
 
     def summary(self, domain: str, name: str) -> dict[str, Any]:
         """掩码摘要（API 回显用）：set=是否已配置、masked=掩码、pending=是否有候选。"""

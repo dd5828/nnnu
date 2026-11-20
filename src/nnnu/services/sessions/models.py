@@ -25,6 +25,14 @@ class Session(BaseModel):
     # 会话粘性选中的子代理连接（§7.12，v16 加）：agents/connections.json 里的 ag-…，
     # None = 没选（工具层此时按「只有一个连接就自动选」兜底）
     agent_connection: str | None = None
+    # 归属伴侣（§7.11 P13，v18 加）：pt-…；None = 网页主线会话（侧栏只看这些）
+    partner_id: str | None = None
+    # 渠道内的会话键（Feishu chat_id / 微信 peer / QQ 群号或私聊 id）：
+    # 同一伴侣在不同群里的对话各算一条会话，互不串台
+    partner_conversation: str | None = None
+    # 这条会话来自哪个渠道（feishu / weixin / qq；v19 加）：网页端代回复按它
+    # 选适配器。飞书的会话键就是 chat_id，不带渠道前缀，只能单独存
+    partner_channel: str | None = None
 
     @classmethod
     def new(cls, **kwargs) -> "Session":

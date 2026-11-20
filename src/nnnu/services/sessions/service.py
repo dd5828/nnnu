@@ -54,10 +54,76 @@ class SessionManager:
         return self._row_to_session(row) if row else None
 
     async def list_sessions(self, *, limit: int = 50, offset: int = 0) -> list[Session]:
+        """网页侧栏的主线会话：伴侣的 IM 会话不混进来（在伴侣页里单独看）。"""
         # rowid（插入序）做时间戳平局决胜：粗颗粒时钟（VM）下同 tick 写入时间戳相等
         rows = await self._db.fetch_all(
-            "SELECT * FROM sessions ORDER BY updated_at DESC, rowid DESC LIMIT ? OFFSET ?",
+            "SELECT * FROM sessions WHERE partner_id IS NULL "
+            "ORDER BY updated_at DESC, rowid DESC LIMIT ? OFFSET ?",
             (limit, offset),
+        )
+        return [self._row_to_session(row) for row in rows]
+
+    # ---- Partner 会话（§7.11 P13，v18） ----
+
+    async def find_partner_session(self, partner_id: str, conversation: str) -> Session | None:
+        """同一个伴侣 + 同一个渠道会话键对应的那条会话。"""
+        row = await self._db.fetch_one(
+            "SELECT * FROM sessions WHERE partner_id = ? AND partner_conversation = ? "
+            "ORDER BY updated_at DESC, rowid DESC LIMIT 1",
+            (partner_id, conversation),
+        )
+        return self._row_to_session(row) if row else None
+
+    async def ensure_partner_session(
+        self,
+        partner_id: str,
+        conversation: str,
+        *,
+        channel: str = "",
+        title: str = "",
+        model: str | None = None,
+        language: str = "zh",
+    ) -> Session:
+        """IM 入站的会话落点：有就复用，没有才建。
+
+        查与建放在同一个写事务里（BEGIN IMMEDIATE）：两条消息同时到达同一个小群时，
+        否则会各建一条会话，后半段对话就分叉了；唯一索引是最后一道兜底。
+        渠道顺手补写：v18 的老会话第一次再收到消息时才知道自己属于哪个渠道
+        （网页端代回复要靠它选适配器）。
+        """
+
+        async def _ensure() -> Session:
+            existing = await self.find_partner_session(partner_id, conversation)
+            if existing is not None:
+                if channel and existing.partner_channel != channel:
+                    await self._db.execute(
+                        "UPDATE sessions SET partner_channel = ? WHERE id = ?",
+                        (channel, existing.id),
+                    )
+                    existing = existing.model_copy(update={"partner_channel": channel})
+                return existing
+            session = Session.new(
+                capability="chat",
+                title=(title or "").strip()[:TITLE_MAX_CHARS],
+                model=model,
+                language=language,
+                partner_id=partner_id,
+                partner_conversation=conversation,
+                partner_channel=channel or None,
+            )
+            await self._insert_session(session)
+            return session
+
+        return await self._db.transaction(_ensure)
+
+    async def list_partner_sessions(
+        self, partner_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[Session]:
+        """某个伴侣的全部 IM 会话（按最近活跃排）。"""
+        rows = await self._db.fetch_all(
+            "SELECT * FROM sessions WHERE partner_id = ? "
+            "ORDER BY updated_at DESC, rowid DESC LIMIT ? OFFSET ?",
+            (partner_id, limit, offset),
         )
         return [self._row_to_session(row) for row in rows]
 
@@ -213,6 +279,10 @@ class SessionManager:
             language=row["language"] or "zh",
             # 老库升级上来的行这一列是 NULL（v16 才加），取不到就当没选
             agent_connection=row.get("agent_connection") or None,
+            # v18/v19 才加的列：主线会话与老库行都是 NULL
+            partner_id=row.get("partner_id") or None,
+            partner_conversation=row.get("partner_conversation") or None,
+            partner_channel=row.get("partner_channel") or None,
         )
 
     @staticmethod
@@ -234,8 +304,9 @@ class SessionManager:
         await self._db.execute(
             """INSERT INTO sessions
                (id, title, capability, model, persona, persona_description, language,
-                kb_ids, tool_overrides, agent_connection, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                kb_ids, tool_overrides, agent_connection, partner_id, partner_conversation,
+                partner_channel, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 session.id,
                 session.title,
@@ -247,6 +318,9 @@ class SessionManager:
                 _dumps(session.kb_ids),
                 _dumps(session.tool_overrides),
                 session.agent_connection,
+                session.partner_id,
+                session.partner_conversation,
+                session.partner_channel,
                 session.created_at,
                 session.updated_at,
             ),

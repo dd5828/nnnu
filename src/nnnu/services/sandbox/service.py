@@ -17,7 +17,6 @@ import time
 from pathlib import Path
 
 from nnnu.core.proc import kill_tree
-from nnnu.runtime import home
 from nnnu.services.sandbox.spec import (
     DEFAULT_TIMEOUT_S,
     MAX_CONCURRENT,
@@ -27,6 +26,7 @@ from nnnu.services.sandbox.spec import (
     ExecRequest,
     ExecResult,
 )
+from nnnu.services.workspaces import WorkspaceError, resolve_workspace_root
 
 logger = logging.getLogger(__name__)
 
@@ -41,13 +41,16 @@ class SandboxError(Exception):
     """沙箱层错误（路径非法/配额超限等），工具层转 ToolResult(ok=False)。"""
 
 
-def _workspace_root() -> Path:
-    return home.get_data_root() / "user" / "workspace"
+def _resolve_cwd(cwd_relative: str, workspace_root: str = "") -> Path:
+    """归一化相对路径并锁定在工作区内；越界抛 SandboxError（fail-closed）。
 
-
-def _resolve_cwd(cwd_relative: str) -> Path:
-    """归一化相对路径并锁定在 workspace 内；越界抛 SandboxError（fail-closed）。"""
-    root = _workspace_root()
+    工作区根默认是 data/user/workspace；伴侣回合把自己的 workspace 根传进来，
+    路径同样必须在它里面，越界一样拒绝。
+    """
+    try:
+        root = resolve_workspace_root(workspace_root)
+    except WorkspaceError as exc:
+        raise SandboxError(str(exc)) from None
     root.mkdir(parents=True, exist_ok=True)
     candidate = (root / (cwd_relative or "")).resolve()
     try:
@@ -137,7 +140,7 @@ class SandboxService:
         if request.allow_network and not _network_allowed_by_settings():
             request.allow_network = False
         try:
-            cwd = _resolve_cwd(request.cwd_relative)
+            cwd = _resolve_cwd(request.cwd_relative, request.workspace_root)
         except SandboxError as exc:
             return self._audited(request, ExecResult(ok=False, error=str(exc)))
         try:

@@ -170,9 +170,15 @@ class Consolidator:
         surfaces: list[str] | None = None,
         run: ConsolidationRun | None = None,
     ) -> ConsolidationRun:
-        """跑一轮。run 可外部传入（后台发起时先建对象给路由回 id），否则自建。"""
+        """跑一轮。run 可外部传入（后台发起时先建对象给路由回 id），否则自建。
+
+        伴侣的 `partner_*` 分面可以单独整合/审计（scope 里显式给），但**绝不进 L3**：
+        L3 是主人画像，把某个伴侣的私有事实综合进去等于跨伴侣泄漏；因此 L3 update
+        只收能力分面，只有伴侣分面时 L3 原样不动。
+        """
         active = [mode for mode in (modes or MODES) if mode in MODES]
         scope = tuple(surfaces) if surfaces else None
+        owner_scope = None if scope is None else tuple(s for s in scope if s in paths.SURFACES)
         run = run or ConsolidationRun(id=new_id("mrun"), trigger=trigger, status="running")
         run.status = "running"  # 外部传入的可能停在 queued：开跑即转正
         self.run = run
@@ -185,7 +191,7 @@ class Consolidator:
             if "update" in active:
                 for surface in scope or paths.SURFACES:
                     await update_mode.update_surface(self, surface)
-                await update_mode.update_l3(self, scope)
+                await update_mode.update_l3(self, owner_scope)
             if "audit" in active:
                 for layer, keys in (
                     ("l2", scope or paths.SURFACES),

@@ -12,6 +12,7 @@ L1 只在「回合」上落——非回合面（notebook REST / 判分 / KB 构�
 Book 的编译与页聊，页聊会话 id 是伪的 book-<page_id>）不在此列，属 P8 已知范围（记遗留）。
 """
 
+import re
 from pathlib import Path
 
 # 2026-10-03 起与注册的能力一一对齐（解题/出题能力已下线，对应的旧 L1/L2
@@ -23,6 +24,31 @@ SURFACES: tuple[str, ...] = (
     "visualize",
     "math_animator",
 )
+
+PARTNER_SURFACE_PREFIX = "partner_"
+_PARTNER_SURFACE_RE = re.compile(r"^partner_[a-z0-9_]+$")
+
+
+def partner_surface(partner_id: str) -> str:
+    """伴侣私有记忆的分面名（`partner_pt_xxxxxxxx`）。
+
+    分面名会变成 L2 文件名和 L1 目录名，L2 引用语法只认 `[a-z0-9_]`——
+    伴侣 id 里的连字符必须换成下划线，否则写进去的引用自己解析不回来。
+    """
+    slug = re.sub(r"[^a-z0-9]+", "_", partner_id.strip().lower()).strip("_")
+    if not slug:
+        raise ValueError("伴侣 id 不能为空")
+    return f"{PARTNER_SURFACE_PREFIX}{slug}"
+
+
+def is_partner_surface(surface: str) -> bool:
+    return bool(_PARTNER_SURFACE_RE.match(surface))
+
+
+def is_known_surface(surface: str) -> bool:
+    """记忆工具可寻址的分面：能力分面 + 伴侣私有分面。"""
+    return surface in SURFACES or is_partner_surface(surface)
+
 
 L3_DOCS: tuple[str, ...] = ("profile", "recent", "scope", "preferences")
 

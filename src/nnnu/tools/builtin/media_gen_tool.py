@@ -34,7 +34,9 @@ class ImageGenTool(BaseTool):
         if not prompt:
             return ToolResult(ok=False, output="图像描述不能为空。")
         result = await media_service.generate_image(
-            prompt, size=str(ctx.args.get("size", "1024x1024"))
+            prompt,
+            size=str(ctx.args.get("size", "1024x1024")),
+            workspace_root=str(ctx.config.get("workspace_root") or ""),
         )
         if not result.ok:
             return ToolResult(ok=False, output=f"图像生成失败：{result.error}")

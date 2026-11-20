@@ -159,6 +159,7 @@ class RunCliAppTool(BaseTool):
             timeout_s=float(timeout) if isinstance(timeout, (int, float)) else None,
             session_id=ctx.session_id,
             turn_id=ctx.turn_id,
+            workspace_root=str(ctx.config.get("workspace_root") or ""),
         )
         return ToolResult(
             ok=result.ok,

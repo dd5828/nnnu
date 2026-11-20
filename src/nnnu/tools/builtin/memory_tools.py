@@ -46,11 +46,24 @@ def _render_doc(doc: MemoryDoc, *, full: bool) -> str:
     return "\n".join(lines)
 
 
-def _target_surface(service, ctx: ToolContext, requested: str) -> tuple[str | None, str | None]:
-    """定写入/读取的分面：显式给了就校验，没给用本回合分面（拿不到退 chat）。"""
-    if requested:
-        return (requested, None) if requested in paths.SURFACES else (None, f"未知分面 {requested}")
+def _target_surface(
+    service, ctx: ToolContext, requested: str, *, for_write: bool = False
+) -> tuple[str | None, str | None]:
+    """定写入/读取的分面：显式给了就校验，没给用本回合分面（拿不到退 chat）。
+
+    伴侣回合的分面是 `partner_<id>`：可以显式读写主人的能力分面（§7.11「读主人
+    L2/L3」），但**写只能写自己这一面**——不能借 surface 参数写到主人的 chat，
+    也不能跨到别的伴侣。读取默认再由调用方补上主人的 chat 分面。
+    """
     remembered = service.surface_for_turn(ctx.turn_id) or "chat"
+    if requested:
+        if not paths.is_known_surface(requested):
+            return None, f"未知分面 {requested}"
+        if paths.is_partner_surface(requested) and requested != remembered:
+            return None, "不能读写其他伴侣的记忆分面。"
+        if for_write and paths.is_partner_surface(remembered) and requested != remembered:
+            return None, "伴侣只能写自己的记忆分面。"
+        return requested, None
     return remembered, None
 
 
@@ -88,9 +101,16 @@ class ReadMemoryTool(BaseTool):
         if layer not in ("all", "l3", "l2"):
             return ToolResult(ok=False, output=f"未知层 {layer}（all/l3/l2）。")
         full = bool(ctx.args.get("full"))
-        surface, error = _target_surface(service, ctx, str(ctx.args.get("surface") or "").strip())
+        requested = str(ctx.args.get("surface") or "").strip()
+        surface, error = _target_surface(service, ctx, requested)
         if error or surface is None:
             return ToolResult(ok=False, output=error or "分面未知。")
+        # 伴侣回合默认读两份 L2：主人的 chat 分面（长期关于用户的事实）+ 自己的
+        # partner 分面。显式指定 surface 时只读指定的那一份。
+        remembered = service.surface_for_turn(ctx.turn_id) or "chat"
+        read_surfaces = [surface]
+        if not requested and paths.is_partner_surface(remembered) and surface != "chat":
+            read_surfaces.insert(0, "chat")
         budget = FULL_BUDGET if full else DEFAULT_BUDGET
         try:
             sections: list[str] = []
@@ -100,9 +120,10 @@ class ReadMemoryTool(BaseTool):
                     if text:
                         sections.append(f"【L3 · {paths.L3_TITLES.get(name, name)}】\n{text}")
             if layer in ("all", "l2"):
-                text = _render_doc(service.store.load("l2", surface), full=full)
-                if text:
-                    sections.append(f"【L2 · {surface}】\n{text}")
+                for name in read_surfaces:
+                    text = _render_doc(service.store.load("l2", name), full=full)
+                    if text:
+                        sections.append(f"【L2 · {name}】\n{text}")
         except Exception as exc:  # 工具层不炸回合
             logger.exception("read_memory 失败")
             return ToolResult(ok=False, output=f"读取记忆失败：{exc}")
@@ -117,7 +138,13 @@ class ReadMemoryTool(BaseTool):
         return ToolResult(
             ok=True,
             output=f"{header}\n{body}{tip}",
-            detail={"layer": layer, "surface": surface, "chars": len(body), "truncated": cut},
+            detail={
+                "layer": layer,
+                "surface": surface,
+                "surfaces": read_surfaces,
+                "chars": len(body),
+                "truncated": cut,
+            },
         )
 
 
@@ -156,7 +183,9 @@ class WriteMemoryTool(BaseTool):
                 ok=False, output="记忆未启用或本回合没记录轨迹，拿不到引用锚点，这次没有写入。"
             )
         turn_surface, filename, line = anchor
-        target, error = _target_surface(service, ctx, str(ctx.args.get("surface") or "").strip())
+        target, error = _target_surface(
+            service, ctx, str(ctx.args.get("surface") or "").strip(), for_write=True
+        )
         if error or target is None:
             return ToolResult(ok=False, output=error or "分面未知。")
         banned = guards.find_banned(text)

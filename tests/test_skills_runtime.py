@@ -58,7 +58,10 @@ def _ctx(language: str = "zh", **kwargs) -> UnifiedContext:
 
 
 def _tool_ctx(
-    args: dict | None = None, metadata: dict | None = None, language: str = "zh"
+    args: dict | None = None,
+    metadata: dict | None = None,
+    language: str = "zh",
+    config: dict | None = None,
 ) -> ToolContext:
     return ToolContext(
         turn_id="turn-1",
@@ -66,6 +69,7 @@ def _tool_ctx(
         language=language,
         args=args or {},
         metadata=metadata or {},
+        config=config or {},
     )
 
 
@@ -94,6 +98,34 @@ async def test_enabled_skill_opens_gate_and_renders_note(client, repo_prompts):
     en = _ctx(language="en")
     mounted_en = await mount_tools(en)
     assert "Available skills" in mounted_en.skills_note
+
+
+async def test_partner_skill_scope_filters_note_and_reads(client, repo_prompts):
+    """伴侣只列/只读自己挂载的技能（config.skill_names）。"""
+    await _create(client, "my-flash")
+    await _create(
+        client,
+        "other-skill",
+        compose_skill_md("other-skill", "另一个技能。", "随便做点什么。"),
+    )
+
+    scoped = _ctx(config={"skill_names": ["my-flash"]})
+    mounted = await mount_tools(scoped)
+    assert "my-flash" in mounted.skills_note
+    assert "other-skill" not in mounted.skills_note
+
+    allowed = await ReadSkillTool().run(
+        _tool_ctx({"name": "my-flash"}, config={"skill_names": ["my-flash"]})
+    )
+    assert allowed.ok is True
+    denied = await ReadSkillTool().run(
+        _tool_ctx({"name": "other-skill"}, config={"skill_names": ["my-flash"]})
+    )
+    assert denied.ok is False and "不在这个伴侣" in denied.output
+
+    none = _ctx(config={"skill_names": []})
+    empty = await mount_tools(none)
+    assert empty.skills_note == "" and "read_skill" not in empty.tools
 
 
 async def test_disabled_skill_closes_gate(client, repo_prompts):

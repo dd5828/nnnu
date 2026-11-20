@@ -97,7 +97,12 @@ async def mount_tools(
     """
     from nnnu.runtime.registry.tool_registry import get_tool_registry
 
-    skill_lines = await _skill_note_lines()
+    # 伴侣回合只列它挂载的技能（config 里带 skill_names，空列表 = 一个都不挂）；
+    # 普通聊天没有这个键 → None → 沿用全部启用技能
+    selected_skills = ctx.config.get("skill_names")
+    skill_lines = await _skill_note_lines(
+        [str(name) for name in selected_skills] if isinstance(selected_skills, list) else None
+    )
     if skill_lines:
         ctx.tool_flags.context.update(SKILL_TOOL_NAMES)
     if await _cli_app_gate():
@@ -232,8 +237,12 @@ def _marginnote_gate() -> bool:
         return False
 
 
-async def _skill_note_lines() -> list[str]:
-    """启用技能的单行清单（note_line 式样）；任何失败都返回空 = 不开技能门。"""
+async def _skill_note_lines(selected: list[str] | None = None) -> list[str]:
+    """启用技能的单行清单（note_line 式样）；任何失败都返回空 = 不开技能门。
+
+    `selected=None` = 全部启用技能（普通聊天）；给了列表就只留名单里的那些，
+    空列表自然得到空清单 → 技能门不开（伴侣没挂技能）。
+    """
     try:
         from nnnu.services.skills.service import get_skill_service
         from nnnu.services.skills.spec import SkillFrontmatter, note_line
@@ -244,6 +253,9 @@ async def _skill_note_lines() -> list[str]:
     except Exception:
         logger.warning("技能清单读取失败，本回合不开技能门", exc_info=True)
         return []
+    if selected is not None:
+        wanted = set(selected)
+        payload = [item for item in payload if str(item["name"]) in wanted]
     return [
         note_line(
             SkillFrontmatter(

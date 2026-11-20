@@ -169,8 +169,8 @@ async def test_llm_options_endpoint_shape(client):
     data = resp.json()
     assert data["active"] == "deepseek:deepseek-chat"
     assert data["active_source"] == "default"
-    # deepseek 2 + kimi 2 + openai 2 + ollama 1；lmstudio/vllm 无内置模型不出行
-    assert len(data["options"]) == 7
+    # deepseek 4 + kimi 2 + openai 2 + ollama 1；lmstudio/vllm 无内置模型不出行
+    assert len(data["options"]) == 9
     assert all(set(option) == OPTION_FIELDS for option in data["options"])
     defaults = [option["value"] for option in data["options"] if option["is_active_default"]]
     assert defaults == ["deepseek:deepseek-chat"]

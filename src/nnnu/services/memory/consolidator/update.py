@@ -181,8 +181,12 @@ async def update_surface(host: "Consolidator", surface: str) -> None:
 
 
 async def update_l3(host: "Consolidator", surfaces: tuple[str, ...] | None = None) -> None:
-    """L3 update：跨分面综合，消费各 L2 里「L3 还没看过」的条目。"""
-    surfaces = surfaces or paths.SURFACES
+    """L3 update：跨分面综合，消费各 L2 里「L3 还没看过」的条目。
+
+    `surfaces=None` 才算「全部能力分面」；显式空元组表示这次没有可进 L3 的分面
+    （例如只整合伴侣私有分面），必须什么都不做，不能回落到全量。
+    """
+    surfaces = paths.SURFACES if surfaces is None else surfaces
     units: list[tuple[str, str]] = []
     pending: dict[str, dict[str, str]] = {}
     for surface in surfaces:
