@@ -70,12 +70,19 @@ async def _kb_with_doc(service: KBService, tmp_path: Path, name: str, text: str,
     return kb, doc
 
 
-def _ctx(query: str, *, kbs: dict[str, str] | None = None, **args) -> ToolContext:
+def _ctx(
+    query: str,
+    *,
+    kbs: dict[str, str] | None = None,
+    config: dict | None = None,
+    **args,
+) -> ToolContext:
     """kbs 是 chat 能力注入的 库名→kb_id 映射；不注入就等于没挂任何库。"""
     return ToolContext(
         turn_id="turn-1",
         session_id="sess-1",
         language="zh",
+        config=config or {},
         metadata={"rag_kbs": kbs or {}},
         args={"query": query, **args},
     )
@@ -175,6 +182,88 @@ async def test_rag_searches_only_the_named_kb(tmp_path, tmp_home):
     assert result.ok is True
     assert {source["kb"] for source in result.detail["sources"]} == {bio_kb.id}
     assert "《信号处理》" not in result.output
+
+
+async def _mixed_kb(service: KBService, tmp_path: Path):
+    """一个库里两份不同主题的文档：信号处理 + 生物笔记。"""
+    kb = await service.create_kb("混合库")
+    signal = await service.add_doc(
+        kb.id,
+        "signal.pdf",
+        _pdf(tmp_path / "signal.pdf", 1, SIGNAL_TEXT),
+        "application/pdf",
+    )
+    bio = await service.add_doc(
+        kb.id,
+        "bio.pdf",
+        _pdf(tmp_path / "bio.pdf", 1, BIO_TEXT),
+        "application/pdf",
+    )
+    await service.wait_idle(kb.id)
+    return kb, signal, bio
+
+
+async def test_kb_search_allowed_docs_filters_before_ranking(tmp_path, tmp_home):
+    """文档级裁剪在服务层就把未选文档排除（不靠事后截断）；空集合 = 全不许。"""
+    service = _service(tmp_home / "data")
+    kb, signal, bio = await _mixed_kb(service, tmp_path)
+
+    both = await service.search(kb.id, "傅里叶变换 光合作用", mode="hybrid", top_k=5)
+    assert {hit.doc_id for hit in both} == {signal.doc_id, bio.doc_id}
+
+    only_bio = await service.search(
+        kb.id,
+        "傅里叶变换 光合作用",
+        mode="hybrid",
+        top_k=5,
+        allowed_docs=frozenset({bio.doc_id}),
+    )
+    assert only_bio and {hit.doc_id for hit in only_bio} == {bio.doc_id}
+
+    none = await service.search(
+        kb.id,
+        "傅里叶变换 光合作用",
+        mode="hybrid",
+        top_k=5,
+        allowed_docs=frozenset(),
+    )
+    assert none == []
+
+
+async def test_rag_respects_partner_doc_scope(tmp_path, tmp_home):
+    """kb_doc_ids 只留选中文档：没勾的文档即使在同一个库里也不许命中。"""
+    service = _service(tmp_home / "data")
+    kb, signal, bio = await _mixed_kb(service, tmp_path)
+    kbs = {"混合库": kb.id}
+
+    scoped = await RagSearchTool().run(
+        _ctx(
+            "傅里叶变换 光合作用",
+            kbs=kbs,
+            kb_name="混合库",
+            top_k=5,
+            config={"kb_doc_ids": {kb.id: [bio.doc_id]}},
+        )
+    )
+    assert scoped.ok is True
+    assert {source["doc_id"] for source in scoped.detail["sources"]} == {bio.doc_id}
+    assert "signal.pdf" not in scoped.output
+    assert "bio.pdf" in scoped.output
+
+    # 空列表 = 整个库，与没配置口径一致
+    unfiltered = await RagSearchTool().run(
+        _ctx(
+            "傅里叶变换 光合作用",
+            kbs=kbs,
+            kb_name="混合库",
+            top_k=5,
+            config={"kb_doc_ids": {kb.id: []}},
+        )
+    )
+    assert {source["doc_id"] for source in unfiltered.detail["sources"]} == {
+        signal.doc_id,
+        bio.doc_id,
+    }
 
 
 async def test_rag_no_hit_and_bad_args(tmp_path, tmp_home):

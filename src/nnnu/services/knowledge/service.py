@@ -428,9 +428,19 @@ class KBService:
     # ================= 检索 =================
 
     async def search(
-        self, kb_id: str, query: str, *, mode: str = "hybrid", top_k: int = 5
+        self,
+        kb_id: str,
+        query: str,
+        *,
+        mode: str = "hybrid",
+        top_k: int = 5,
+        allowed_docs: frozenset[str] | None = None,
     ) -> list[Hit]:
-        """单库检索；库里没有活跃版本就返回空（不报错，调用方按空处理）。"""
+        """单库检索；库里没有活跃版本就返回空（不报错，调用方按空处理）。
+
+        allowed_docs 给定时只返回这些文档的命中（None = 不限）；与已删除文档
+        合并成 excluded_docs 交给各引擎，在排序前就剔除，不依赖事后截断。
+        """
         if not query.strip():
             return []
         manifest = self.get_kb(kb_id)
@@ -446,6 +456,11 @@ class KBService:
             # 建库时装了、后来卸了：宁可返回空也不把整个聊天打断；界面重建时会报原因
             logger.warning("知识库 %s 的引擎 %s 当前不可用：%s", kb_id, engine_id, exc)
             return []
+        excluded = manifest.excluded_doc_ids()
+        if allowed_docs is not None:
+            excluded = excluded | frozenset(
+                doc.doc_id for doc in manifest.docs if doc.doc_id not in allowed_docs
+            )
         embedder = await self._embedder.provider() if engine.needs_embeddings else None
         hits = await engine.query(
             index_dir,
@@ -453,7 +468,7 @@ class KBService:
             kb_id=kb_id,
             top_k=max(1, int(top_k)),
             mode=mode,
-            excluded_docs=manifest.excluded_doc_ids(),
+            excluded_docs=excluded,
             embedder=embedder,
         )
         names = {doc.doc_id: doc.filename for doc in manifest.docs}

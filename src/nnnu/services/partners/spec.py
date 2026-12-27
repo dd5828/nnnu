@@ -189,6 +189,8 @@ class Partner(BaseModel):
     name: str
     model: str | None = None
     kb_ids: list[str] = Field(default_factory=list)
+    #: 按库收窄文档范围：kb_id → 允许检索的 doc_id 列表；缺省或空列表 = 整个库
+    kb_doc_ids: dict[str, list[str]] = Field(default_factory=dict)
     skill_names: list[str] = Field(default_factory=list)
     notebook_ids: list[str] = Field(default_factory=list)
     #: 允许给这个伴侣发消息的渠道用户 id；空列表 = 谁都能聊

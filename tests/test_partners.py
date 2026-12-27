@@ -262,6 +262,56 @@ async def test_delete_removes_config_soul_workspace_and_secrets(service, tmp_hom
     assert service.list() == []
 
 
+async def test_kb_doc_ids_are_validated_and_normalized(service):
+    """按伴侣裁剪 KB：空列表 = 整库（不落盘），重复项去掉，坏形状直接拒。"""
+    partner = await service.create(
+        name="裁剪",
+        kb_ids=["kb-1"],
+        kb_doc_ids={"kb-1": ["doc-1", "doc-1", " "], "kb-2": []},
+    )
+    assert partner.kb_doc_ids == {"kb-1": ["doc-1"]}
+
+    updated = await service.update(
+        partner.id, patch={"kb_doc_ids": {"kb-1": ["doc-2"], "kb-2": ["doc-3"]}}
+    )
+    assert updated.kb_doc_ids == {"kb-1": ["doc-2"], "kb-2": ["doc-3"]}
+    assert service.view(updated)["kb_doc_ids"] == {"kb-1": ["doc-2"], "kb-2": ["doc-3"]}
+
+    cleared = await service.update(partner.id, patch={"kb_doc_ids": {}})
+    assert cleared.kb_doc_ids == {}
+
+    with pytest.raises(PartnerInvalid):
+        await service.update(partner.id, patch={"kb_doc_ids": {"kb-1": "doc-1"}})
+    with pytest.raises(PartnerInvalid):
+        await service.update(partner.id, patch={"kb_doc_ids": ["doc-1"]})
+
+
+async def test_inbound_turn_passes_kb_doc_scope(service, manager):
+    """伴侣勾的文档范围随回合进 config，rag 工具只在这个范围里检索。"""
+    partner = await _feishu_partner(
+        service,
+        kb_ids=["kb-1", "kb-2"],
+        kb_doc_ids={"kb-1": ["doc-a"]},
+    )
+    orchestrator = EchoOrchestrator()
+    dispatcher = _dispatcher(service, manager, RecordingAdapter("feishu"), orchestrator)
+
+    result = await dispatcher.handle_inbound(
+        InboundMessage(
+            partner_id=partner.id,
+            channel="feishu",
+            conversation="feishu:chat1",
+            sender_id="u1",
+            text="在吗",
+        )
+    )
+    assert result.status == "replied"
+    config = orchestrator.contexts[-1].config
+    assert config["kb_doc_ids"] == {"kb-1": ["doc-a"]}
+    assert config["skill_names"] == []
+    assert config["notebook_ids"] == []
+
+
 # ---- 会话归属 ----
 
 
@@ -382,6 +432,32 @@ async def test_api_invalid_channel_returns_error_envelope(client):
     error = response.json()["error"]
     assert error["code"] == "partner_invalid"
     assert "app_secret" in error["message"]
+
+
+async def test_api_kb_doc_ids_roundtrip(client):
+    created = await client.post(
+        "/api/v1/partners",
+        json={
+            "name": "裁剪",
+            "kb_ids": ["kb-1"],
+            "kb_doc_ids": {"kb-1": ["doc-1"], "kb-2": []},
+        },
+    )
+    assert created.status_code == 200
+    payload = created.json()["partner"]
+    assert payload["kb_doc_ids"] == {"kb-1": ["doc-1"]}
+    partner_id = payload["id"]
+
+    patched = await client.patch(
+        f"/api/v1/partners/{partner_id}",
+        json={"kb_doc_ids": {"kb-1": ["doc-2"]}},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["partner"]["kb_doc_ids"] == {"kb-1": ["doc-2"]}
+
+    cleared = await client.patch(f"/api/v1/partners/{partner_id}", json={"kb_doc_ids": {}})
+    assert cleared.status_code == 200
+    assert cleared.json()["partner"]["kb_doc_ids"] == {}
 
 
 async def test_api_partner_sessions_empty(client):

@@ -197,6 +197,28 @@ export function weixinStatusKey(status?: PartnerWeixinStatus | null): string {
   }
 }
 
+/**
+ * 表单里的文档裁剪 → 提交用的 kb_doc_ids：只留当前挂载的库，空列表丢掉
+ * （后端口径：没列或空列表 = 整个库）。
+ */
+export function kbDocPayload(
+  kbIds: string[],
+  kbDocIds: Record<string, string[]>
+): Record<string, string[]> {
+  const mounted = new Set(kbIds);
+  const payload: Record<string, string[]> = {};
+  for (const [kbId, docs] of Object.entries(kbDocIds)) {
+    if (!mounted.has(kbId)) {
+      continue;
+    }
+    const cleaned = docs.filter(Boolean);
+    if (cleaned.length > 0) {
+      payload[kbId] = cleaned;
+    }
+  }
+  return payload;
+}
+
 /** 渠道是否算「配置过」：启用了，或已经存着任意密钥。 */
 export function channelConfigured(channel: PartnerChannelView | undefined): boolean {
   if (!channel) {

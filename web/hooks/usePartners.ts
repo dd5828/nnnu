@@ -33,6 +33,7 @@ export interface PartnerInput {
   name: string;
   model?: string | null;
   kb_ids?: string[];
+  kb_doc_ids?: Record<string, string[]>;
   skill_names?: string[];
   notebook_ids?: string[];
   allowlist?: string[];

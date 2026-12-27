@@ -43,6 +43,7 @@ class PartnerCreateBody(BaseModel):
     name: str
     model: str | None = None
     kb_ids: list[str] = Field(default_factory=list)
+    kb_doc_ids: dict[str, list[str]] = Field(default_factory=dict)
     skill_names: list[str] = Field(default_factory=list)
     notebook_ids: list[str] = Field(default_factory=list)
     allowlist: list[str] = Field(default_factory=list)
@@ -62,6 +63,7 @@ class PartnerPatchBody(BaseModel):
     name: str | None = None
     model: str | None = None
     kb_ids: list[str] | None = None
+    kb_doc_ids: dict[str, list[str]] | None = None
     skill_names: list[str] | None = None
     notebook_ids: list[str] | None = None
     allowlist: list[str] | None = None
@@ -103,6 +105,7 @@ async def create_partner(body: PartnerCreateBody):
             name=body.name,
             model=body.model,
             kb_ids=body.kb_ids,
+            kb_doc_ids=body.kb_doc_ids,
             skill_names=body.skill_names,
             notebook_ids=body.notebook_ids,
             allowlist=body.allowlist,

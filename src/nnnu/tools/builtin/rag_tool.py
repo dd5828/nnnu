@@ -76,8 +76,20 @@ class RagSearchTool(BaseTool):
         if mode not in SEARCH_MODES:
             mode = "auto"
 
+        # 伴侣级文档裁剪：config.kb_doc_ids 给这个库列了文档名单就只搜这些；
+        # 没列（或空列表）表示整库检索，和普通聊天一样
+        allowed_docs: frozenset[str] | None = None
+        doc_map = ctx.config.get("kb_doc_ids") if isinstance(ctx.config, dict) else None
+        raw_allowed = doc_map.get(kb_id) if isinstance(doc_map, dict) else None
+        if isinstance(raw_allowed, list):
+            ids = [str(item).strip() for item in raw_allowed if str(item).strip()]
+            if ids:
+                allowed_docs = frozenset(ids)
+
         try:
-            hits = await service.search(kb_id, query, mode=mode, top_k=top_k)
+            hits = await service.search(
+                kb_id, query, mode=mode, top_k=top_k, allowed_docs=allowed_docs
+            )
         except EmbeddingError as exc:
             return ToolResult(ok=False, output=f"知识库检索失败：嵌入端点不可用（{exc}）。")
         except (EngineUnavailable, EngineProcessError) as exc:

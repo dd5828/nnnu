@@ -278,6 +278,10 @@ class PartnerRuntime:
                 # 技能/笔记本按伴侣收窄（空列表 = 一个都不挂；KB 走 kb_ids）
                 "skill_names": list(partner.skill_names),
                 "notebook_ids": list(partner.notebook_ids),
+                # KB 文档级裁剪：只检索选定的文档；没列的库不受限
+                "kb_doc_ids": {
+                    kb_id: list(doc_ids) for kb_id, doc_ids in partner.kb_doc_ids.items() if doc_ids
+                },
             },
         )
 

@@ -88,7 +88,7 @@ async def test_rag_grounded_edit_merges_trace(monkeypatch):
     )
 
     class FakeKbService:
-        async def search(self, kb_id, query, *, mode, top_k):
+        async def search(self, kb_id, query, *, mode, top_k, allowed_docs=None):
             return [
                 Hit(
                     doc_id="kbdoc-11111111",

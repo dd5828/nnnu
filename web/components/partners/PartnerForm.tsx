@@ -24,6 +24,7 @@ import { errorText } from "@/lib/errors";
 import {
   channelPayload,
   initialChannelValues,
+  kbDocPayload,
   splitList,
   type ChannelValues,
 } from "@/lib/partners";
@@ -140,6 +141,7 @@ export default function PartnerForm({
   const [name, setName] = useState(partner?.name ?? "");
   const [model, setModel] = useState(partner?.model ?? "");
   const [kbIds, setKbIds] = useState<string[]>(partner?.kb_ids ?? []);
+  const [kbDocIds, setKbDocIds] = useState<Record<string, string[]>>(partner?.kb_doc_ids ?? {});
   const [skillNames, setSkillNames] = useState<string[]>(partner?.skill_names ?? []);
   const [notebookIds, setNotebookIds] = useState<string[]>(partner?.notebook_ids ?? []);
   const [allowlist, setAllowlist] = useState((partner?.allowlist ?? []).join(", "));
@@ -157,6 +159,20 @@ export default function PartnerForm({
 
   const setChannel = (kind: PartnerChannelKindMeta, next: ChannelDraft) => {
     setDrafts((current) => ({ ...current, [kind.kind]: next }));
+  };
+
+  const toggleKbDoc = (kbId: string, docId: string) => {
+    setKbDocIds((current) => {
+      const list = current[kbId] ?? [];
+      const next = list.includes(docId) ? list.filter((item) => item !== docId) : [...list, docId];
+      const updated = { ...current };
+      if (next.length > 0) {
+        updated[kbId] = next;
+      } else {
+        delete updated[kbId];
+      }
+      return updated;
+    });
   };
 
   const submit = () => {
@@ -184,6 +200,7 @@ export default function PartnerForm({
       name: trimmedName,
       model: model.trim() || null,
       kb_ids: kbIds,
+      kb_doc_ids: kbDocPayload(kbIds, kbDocIds),
       skill_names: skillNames,
       notebook_ids: notebookIds,
       allowlist: splitList(allowlist),
@@ -284,6 +301,60 @@ export default function PartnerForm({
           testId="partner-notebooks"
         />
       </div>
+
+      {kbIds.length > 0 && (
+        <div
+          data-testid="partner-kb-docs"
+          className="space-y-1.5 rounded-lg border border-border/70 bg-background/40 p-2"
+        >
+          <div className="text-[11px] text-muted">{t("partners.kbDocs")}</div>
+          <p className="text-[10px] text-muted">{t("partners.kbDocsHint")}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {kbIds.map((kbId) => {
+              const kb = (kbs.data?.kbs ?? []).find((item) => item.id === kbId);
+              if (!kb) {
+                return null;
+              }
+              const docs = kb.docs.filter((doc) => doc.status !== "deleted");
+              const picked = kbDocIds[kbId] ?? [];
+              return (
+                <div key={kbId} data-testid={`partner-kb-docs-${kbId}`} className="space-y-0.5">
+                  <div className="truncate text-[11px] font-medium">
+                    {kb.name}{" "}
+                    <span className="font-normal text-muted">
+                      ·{" "}
+                      {picked.length
+                        ? t("partners.kbDocsCount", { n: String(picked.length) })
+                        : t("partners.kbDocsAll")}
+                    </span>
+                  </div>
+                  {docs.length === 0 ? (
+                    <p className="text-[10px] text-muted">{t("partners.kbDocsEmpty")}</p>
+                  ) : (
+                    <div className="max-h-24 space-y-0.5 overflow-y-auto rounded-lg border border-border bg-surface p-1">
+                      {docs.map((doc) => (
+                        <label
+                          key={doc.doc_id}
+                          className="flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-accent/60"
+                        >
+                          <input
+                            type="checkbox"
+                            data-testid={`partner-kb-doc-${kbId}-${doc.doc_id}`}
+                            checked={picked.includes(doc.doc_id)}
+                            onChange={() => toggleKbDoc(kbId, doc.doc_id)}
+                            className="h-3.5 w-3.5 shrink-0 accent-[var(--primary)]"
+                          />
+                          <span className="truncate">{doc.filename || doc.doc_id}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-0.5">

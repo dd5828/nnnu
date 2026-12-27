@@ -68,6 +68,7 @@ _PATCHABLE = frozenset(
         "name",
         "model",
         "kb_ids",
+        "kb_doc_ids",
         "skill_names",
         "notebook_ids",
         "allowlist",
@@ -201,6 +202,7 @@ class PartnerService:
         name: str,
         model: str | None = None,
         kb_ids: builtins.list[str] | None = None,
+        kb_doc_ids: Mapping[str, builtins.list[str]] | None = None,
         skill_names: builtins.list[str] | None = None,
         notebook_ids: builtins.list[str] | None = None,
         allowlist: builtins.list[str] | None = None,
@@ -222,6 +224,7 @@ class PartnerService:
                 name=cleaned_name,
                 model=_clean_optional(model),
                 kb_ids=_clean_list(kb_ids),
+                kb_doc_ids=_clean_doc_map(kb_doc_ids),
                 skill_names=_clean_list(skill_names),
                 notebook_ids=_clean_list(notebook_ids),
                 allowlist=_clean_list(allowlist),
@@ -259,10 +262,12 @@ class PartnerService:
                     value = _clean_name(value)
                 elif key == "model":
                     value = _clean_optional(value)
+                elif key == "kb_doc_ids":
+                    value = _clean_doc_map(value)
                 elif key == "allow_first_sender":
                     if not isinstance(value, bool):
                         raise PartnerInvalid("allow_first_sender 必须是布尔值")
-                elif key in _PATCHABLE - {"name", "model", "allow_first_sender"}:
+                elif key in _PATCHABLE - {"name", "model", "kb_doc_ids", "allow_first_sender"}:
                     value = _clean_list(value)
                 data[key] = value
             try:
@@ -522,6 +527,25 @@ def _clean_list(value: Any) -> list[str]:
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
         raise PartnerInvalid("这个字段必须是字符串列表")
     return [item.strip() for item in value if item.strip()]
+
+
+def _clean_doc_map(value: Any) -> dict[str, list[str]]:
+    """kb_id → 选定 doc_id 列表：去掉空项与空列表（空 = 整个库，不落盘）。"""
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise PartnerInvalid("kb_doc_ids 必须是「知识库 id → 文档 id 列表」的映射")
+    cleaned: dict[str, list[str]] = {}
+    for raw_kb, raw_docs in value.items():
+        if not isinstance(raw_kb, str) or not raw_kb.strip():
+            raise PartnerInvalid("kb_doc_ids 的知识库 id 必须是非空字符串")
+        if not isinstance(raw_docs, list) or any(not isinstance(item, str) for item in raw_docs):
+            raise PartnerInvalid("kb_doc_ids 的每个值必须是字符串列表")
+        docs = [item.strip() for item in raw_docs if item.strip()]
+        if docs:
+            # 去重但保留用户勾选顺序
+            cleaned[raw_kb.strip()] = list(dict.fromkeys(docs))
+    return cleaned
 
 
 def _field_label(field: ChannelField) -> str:

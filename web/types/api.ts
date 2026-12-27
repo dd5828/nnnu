@@ -1612,6 +1612,8 @@ export interface Partner {
   name: string;
   model: string | null;
   kb_ids: string[];
+  /** kb_id → 允许检索的 doc_id 列表；缺省或空 = 整个库 */
+  kb_doc_ids: Record<string, string[]>;
   skill_names: string[];
   notebook_ids: string[];
   allowlist: string[];

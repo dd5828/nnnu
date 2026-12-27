@@ -10,6 +10,7 @@ import {
   entrypointUrl,
   initialChannelValues,
   isWeixinPolling,
+  kbDocPayload,
   splitList,
   weixinStatusKey,
 } from "@/lib/partners";
@@ -228,6 +229,19 @@ describe("微信登录状态", () => {
     expect(weixinStatusKey(weixin("binded_redirect"))).toBe("partners.weixin.binded");
     expect(weixinStatusKey(weixin("idle"))).toBe("partners.weixin.loggedOut");
     expect(weixinStatusKey(null)).toBe("partners.weixin.loggedOut");
+  });
+});
+
+describe("kbDocPayload", () => {
+  it("只留当前挂载的库，空列表丢掉（空 = 整库）", () => {
+    expect(
+      kbDocPayload(["kb-1", "kb-2"], {
+        "kb-1": ["doc-a", "doc-b"],
+        "kb-2": [],
+        "kb-gone": ["doc-x"],
+      })
+    ).toEqual({ "kb-1": ["doc-a", "doc-b"] });
+    expect(kbDocPayload([], { "kb-1": ["doc-a"] })).toEqual({});
   });
 });
 
