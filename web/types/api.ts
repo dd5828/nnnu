@@ -1688,6 +1688,11 @@ export interface PartnerSessionsResponse {
   sessions: PartnerSession[];
 }
 
+/** `GET /partners/orphan-sessions`：伴侣已删、聊天记录还在库里的 IM 会话。 */
+export interface PartnerOrphanSessionsResponse {
+  sessions: PartnerSession[];
+}
+
 /** 一条 IM 消息（`GET /sessions/{id}` 的 messages；只读浏览用）。 */
 export interface PartnerMessage {
   id: string;

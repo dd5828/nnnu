@@ -1431,6 +1431,16 @@
       "replyHint": "Sent to {channel} as the partner and saved to this chat.",
       "replyFailed": "Reply failed"
     },
+    "orphans": {
+      "title": "Chats from deleted partners",
+      "count": "{n}",
+      "hint": "Chat history survives deleting a partner: view it, export it, or delete it for good.",
+      "pick": "Pick a chat on the left to read it.",
+      "export": "Export Markdown",
+      "delete": "Delete chat",
+      "deleteConfirm": "Delete chat {id}? This IM chat history will be permanently removed.",
+      "deleteFailed": "Failed to delete chat"
+    },
     "save": "Save",
     "saving": "Saving…",
     "create": "Create",

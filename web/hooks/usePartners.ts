@@ -15,6 +15,7 @@ import { isWeixinPolling } from "@/lib/partners";
 import type {
   PartnerChannelSchemaResponse,
   PartnerListResponse,
+  PartnerOrphanSessionsResponse,
   PartnerReplyResponse,
   PartnerResponse,
   PartnerSessionDetail,
@@ -112,6 +113,27 @@ export function usePartnerSessions(partnerId: string | null) {
         `/api/v1/partners/${encodeURIComponent(partnerId ?? "")}/sessions`
       ),
     enabled: Boolean(partnerId),
+  });
+}
+
+/** 已删除伴侣留下的 IM 会话（配置没了，聊天记录仍在库里）。 */
+export function useOrphanPartnerSessions() {
+  return useQuery({
+    queryKey: ["partners", "orphans"],
+    queryFn: () => apiFetch<PartnerOrphanSessionsResponse>("/api/v1/partners/orphan-sessions"),
+  });
+}
+
+/** 删掉一条孤儿会话（连带消息；只用于已删除伴侣的历史记录清理）。 */
+export function useDeleteOrphanSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) =>
+      apiFetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }),
+    onSuccess: (_data, sessionId) => {
+      void queryClient.invalidateQueries({ queryKey: ["partners", "orphans"] });
+      queryClient.removeQueries({ queryKey: ["partners", "session", sessionId] });
+    },
   });
 }
 

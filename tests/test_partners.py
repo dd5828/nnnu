@@ -23,6 +23,7 @@ from nnnu.services.partners.service import (
 )
 from nnnu.services.partners.spec import CHANNEL_KINDS, ChannelConfigInput
 from nnnu.services.sessions.db import Database
+from nnnu.services.sessions.models import Message
 from nnnu.services.sessions.schema import db_path, migrate
 from nnnu.services.sessions.service import SessionManager
 
@@ -336,6 +337,27 @@ async def test_partner_session_is_reused_and_scoped(manager):
     assert {session.id for session in partner_list} == {first.id, other.id}
 
 
+async def test_orphan_partner_sessions_after_partner_delete(manager):
+    """伴侣配置没了、聊天记录还在：按当前伴侣名单反查孤儿会话。"""
+    gone = await manager.ensure_partner_session(
+        "pt-aaaa0001", "feishu:chat1", channel="feishu", title="飞书 · 老会话"
+    )
+    live = await manager.ensure_partner_session("pt-bbbb0002", "qq:private:1", channel="qq")
+    main = await manager.ensure_session(None)
+
+    orphans = await manager.list_orphan_partner_sessions(["pt-bbbb0002"])
+    assert [session.id for session in orphans] == [gone.id]
+    assert orphans[0].partner_channel == "feishu"
+    assert main.id not in {session.id for session in orphans}
+
+    assert await manager.list_orphan_partner_sessions(["pt-bbbb0002", "pt-aaaa0001"]) == []
+    assert {session.id for session in await manager.list_orphan_partner_sessions([])} == {
+        gone.id,
+        live.id,
+    }
+    assert len(await manager.list_orphan_partner_sessions([], limit=1)) == 1
+
+
 async def test_partner_session_channel_is_filled_on_next_message(manager):
     # v18 老会话没有渠道：第一次再收到消息时补上，网页代回复才有得选适配器
     legacy = await manager.ensure_partner_session("pt-12345678", "feishu:chat1")
@@ -458,6 +480,42 @@ async def test_api_kb_doc_ids_roundtrip(client):
     cleared = await client.patch(f"/api/v1/partners/{partner_id}", json={"kb_doc_ids": {}})
     assert cleared.status_code == 200
     assert cleared.json()["partner"]["kb_doc_ids"] == {}
+
+
+async def test_api_orphan_sessions_survive_partner_delete(hub):
+    """删伴侣后它的 IM 会话变成孤儿：能在孤儿列表里看、导出、删。"""
+    client, app = hub
+    created = await client.post("/api/v1/partners", json={"name": "将删除"})
+    partner_id = created.json()["partner"]["id"]
+    sessions = app.state.runtime._sessions
+    session = await sessions.ensure_partner_session(
+        partner_id, "feishu:chat9", channel="feishu", title="飞书 · 旧群"
+    )
+    await sessions.append_message(Message.new(session_id=session.id, role="user", content="你好"))
+
+    # 伴侣还在：不算孤儿
+    assert (await client.get("/api/v1/partners/orphan-sessions")).json()["sessions"] == []
+
+    deleted = await client.delete(f"/api/v1/partners/{partner_id}")
+    assert deleted.status_code == 200
+    orphans = await client.get("/api/v1/partners/orphan-sessions")
+    assert orphans.status_code == 200
+    items = orphans.json()["sessions"]
+    assert [item["id"] for item in items] == [session.id]
+    assert items[0]["partner_id"] == partner_id
+    assert items[0]["partner_channel"] == "feishu"
+    assert items[0]["title"] == "飞书 · 旧群"
+
+    # 既有会话详情与导出对孤儿会话照样可用
+    detail = await client.get(f"/api/v1/sessions/{session.id}")
+    assert detail.status_code == 200
+    assert [message["content"] for message in detail.json()["messages"]] == ["你好"]
+    export = await client.get(f"/api/v1/sessions/{session.id}/export")
+    assert export.status_code == 200
+    assert "你好" in export.text
+
+    await client.delete(f"/api/v1/sessions/{session.id}")
+    assert (await client.get("/api/v1/partners/orphan-sessions")).json()["sessions"] == []
 
 
 async def test_api_partner_sessions_empty(client):

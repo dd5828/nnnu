@@ -8,6 +8,7 @@
 
 import json
 import time
+from collections.abc import Collection
 from typing import Any
 
 from nnnu.services.sessions.db import Database
@@ -126,6 +127,27 @@ class SessionManager:
             (partner_id, limit, offset),
         )
         return [self._row_to_session(row) for row in rows]
+
+    async def list_orphan_partner_sessions(
+        self,
+        existing_partner_ids: Collection[str],
+        *,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Session]:
+        """伴侣已经被删掉、却还留在库里的 IM 会话（按最近活跃排）。
+
+        删伴侣只删配置目录，聊天记录算用户数据，刻意保留（§7.11）。这里按
+        「当前还存在的伴侣 id」反查孤儿会话，给网页端留一个查看/导出/删除的入口。
+        """
+        rows = await self._db.fetch_all(
+            "SELECT * FROM sessions WHERE partner_id IS NOT NULL "
+            "ORDER BY updated_at DESC, rowid DESC"
+        )
+        known = set(existing_partner_ids)
+        orphans = [self._row_to_session(row) for row in rows if row.get("partner_id") not in known]
+        start = max(0, int(offset))
+        return orphans[start : start + max(1, int(limit))]
 
     async def rename_session(self, session_id: str, title: str) -> Session | None:
         await self._db.execute(

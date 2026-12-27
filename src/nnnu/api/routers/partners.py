@@ -121,6 +121,17 @@ async def create_partner(body: PartnerCreateBody):
     return {"partner": service.view(partner)}
 
 
+@router.get("/api/v1/partners/orphan-sessions")
+async def list_orphan_partner_sessions(http_request: Request, limit: int = 50, offset: int = 0):
+    """伴侣被删后还留在库里的 IM 会话（配置没了、聊天记录仍在）。"""
+    service = get_partner_service()
+    known = [partner.id for partner in service.list()]
+    sessions = await http_request.app.state.runtime._sessions.list_orphan_partner_sessions(
+        known, limit=limit, offset=offset
+    )
+    return {"sessions": [session.model_dump(mode="json") for session in sessions]}
+
+
 @router.get("/api/v1/partners/{partner_id}")
 async def get_partner(partner_id: str):
     service = get_partner_service()

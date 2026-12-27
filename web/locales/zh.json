@@ -1431,6 +1431,16 @@
       "replyHint": "会以伴侣身份原样发到{channel}，也记进这条会话。",
       "replyFailed": "代回复没发出去"
     },
+    "orphans": {
+      "title": "已删除伴侣的会话",
+      "count": "{n} 条",
+      "hint": "伴侣删掉后聊天记录还留在库里：可以看、导出，也可以确认后删掉。",
+      "pick": "左边选一条会话看聊天记录。",
+      "export": "导出 Markdown",
+      "delete": "删除会话",
+      "deleteConfirm": "删除会话 {id}？这条 IM 聊天记录会被永久删掉，恢复不了。",
+      "deleteFailed": "删除会话失败"
+    },
     "save": "保存",
     "saving": "正在保存…",
     "create": "创建",

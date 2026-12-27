@@ -12,6 +12,7 @@ import { useState } from "react";
 import { Loader2, MessageSquare, MessagesSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import PartnerForm from "@/components/partners/PartnerForm";
 import PartnerSessions from "@/components/partners/PartnerSessions";
+import OrphanSessions from "@/components/partners/OrphanSessions";
 import { usePartnerChannelSchema, usePartners, useDeletePartner } from "@/hooks/usePartners";
 import { confirmDialog } from "@/hooks/useConfirm";
 import { useI18n } from "@/hooks/useI18n";
@@ -128,6 +129,8 @@ export default function PartnersPanel() {
           )}
         </ul>
       )}
+
+      <OrphanSessions />
     </div>
   );
 }

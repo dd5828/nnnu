@@ -376,6 +376,16 @@ execSync(
   { cwd: REPO, stdio: "inherit" }
 );
 
+// 2b) 孤儿会话夹具（§7.11 补做）：一条伴侣配置已删、聊天记录还在库里的 IM 会话，
+//     给伴侣页「已删除伴侣的会话」入口用。先迁移再写库，后端启动 migrate 幂等。
+execSync(
+  `"${PYTHON}" ${path.join(__dirname, "fixtures", "seed_orphan_session.py")} "${E2E_HOME}"`,
+  {
+    cwd: REPO,
+    stdio: "inherit",
+  }
+);
+
 // 3) 起 scripted 后端（NNNU_LLM_MOCK 让工厂返回脚本替身，零 API 成本；
 //    嵌入也走替身，否则知识库场景会去下 95MB 的本地模型）
 const child = spawn(PYTHON, ["-m", "nnnu.api.run_server"], {
