@@ -202,8 +202,8 @@ export default function SettingsForm({ area, title, description }: SettingsFormP
           )}
           <span>
             {probe.ok
-              ? `${t("settings.probeOk")}（${probe.models.length} 个模型）`
-              : `${t("settings.probeFailed")}：${probe.error}`}
+              ? t("settings.probeOkModels", { n: String(probe.models.length) })
+              : t("settings.probeFailedDetail", { error: probe.error ?? "" })}
           </span>
         </div>
       )}

@@ -10,6 +10,7 @@
  * 门与是否过门都从 payload 读（`gate` / `gate_kind` / `cleared`），前端不再镜像一份表。
  */
 
+import { useI18n } from "@/hooks/useI18n";
 import { masteryPercent, ringTone, sweepDegrees } from "@/lib/learning";
 import type { GateKind, NodeState } from "@/types/api";
 
@@ -28,6 +29,7 @@ export default function MasteryRing({
   cleared: boolean;
   size?: number;
 }) {
+  const { t } = useI18n();
   const sweep = sweepDegrees(cleared && gate === null ? 100 : mastery);
   const gateAngle = gate === null ? 0 : sweepDegrees(gate);
 
@@ -43,7 +45,7 @@ export default function MasteryRing({
       style={{ width: size, height: size }}
       title={
         gate === null
-          ? `${masteryPercent(mastery)}（定性门）`
+          ? t("learning.qualitativeGate", { percent: String(masteryPercent(mastery)) })
           : `${masteryPercent(mastery)} / ${gate}`
       }
     >

@@ -54,6 +54,7 @@
     "attachHint": "PDF/Office/TXT/MD/CSV/code/images, ≤20MB, ≤5 per turn",
     "uploading": "Uploading…",
     "uploadFailed": "Upload failed: {msg}",
+    "uploadNetwork": "connection interrupted",
     "removeAttachment": "Remove attachment",
     "reference": "Reference",
     "refMenu": "Add reference",
@@ -337,6 +338,8 @@
     "clearSecret": "Clear key",
     "probeOk": "Connection OK",
     "probeFailed": "Probe failed",
+    "probeOkModels": "Connection OK ({n} models)",
+    "probeFailedDetail": "Probe failed: {error}",
     "testConnection": "Test connection"
   },
   "knowledge": {
@@ -664,6 +667,8 @@
     "reviews": "Review plan",
     "noWeakPoints": "No weak points yet. Nodes you practiced but did not clear show up here.",
     "noReviews": "No review scheduled yet. Mastering a node schedules one.",
+    "noNodes": "No questions for this node yet.",
+    "qualitativeGate": "{percent} (qualitative gate)",
     "gapLine": "{mastery} / {gate}, {gap} to go",
     "practiceNode": "Practice",
     "reviewDue": "Due now",
@@ -1050,6 +1055,7 @@
     "tabHub": "Market",
     "desc": "Once enabled, the AI can read a skill and follow it during chat.",
     "newSkill": "New skill",
+    "editSkill": "Edit \"{name}\"",
     "edit": "Edit",
     "delete": "Delete",
     "deleteConfirm": "Delete skill “{name}”? Its folder and record are removed too.",

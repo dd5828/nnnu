@@ -54,6 +54,7 @@
     "attachHint": "支持 PDF/Office/TXT/MD/CSV/代码/图片，≤20MB，每回合 ≤5 个",
     "uploading": "上传中…",
     "uploadFailed": "上传失败：{msg}",
+    "uploadNetwork": "连接中断",
     "removeAttachment": "移除附件",
     "reference": "引用",
     "refMenu": "添加引用",
@@ -337,6 +338,8 @@
     "clearSecret": "清除密钥",
     "probeOk": "连接正常",
     "probeFailed": "探测失败",
+    "probeOkModels": "连接正常（{n} 个模型）",
+    "probeFailedDetail": "探测失败：{error}",
     "testConnection": "测试连接"
   },
   "knowledge": {
@@ -664,6 +667,8 @@
     "reviews": "复习建议",
     "noWeakPoints": "还没有薄弱点。作答过但没到线的节点会出现在这里。",
     "noReviews": "还没有复习安排。掌握一个节点之后就会排上。",
+    "noNodes": "这个知识点下还没有题目。",
+    "qualitativeGate": "{percent}（定性门）",
     "gapLine": "{mastery} / {gate} 分，还差 {gap}",
     "practiceNode": "去练",
     "reviewDue": "现在就该复习",
@@ -1050,6 +1055,7 @@
     "tabHub": "市场",
     "desc": "启用后，对话里可以按剧本干活（AI 先读技能，再动手）。",
     "newSkill": "新建技能",
+    "editSkill": "编辑「{name}」",
     "edit": "编辑",
     "delete": "删除",
     "deleteConfirm": "删除技能「{name}」？目录和记录都会一起清掉。",

@@ -10,6 +10,8 @@
 
 import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { translate } from "@/i18n";
+import { useLanguageStore } from "@/i18n/language-store";
 import { ApiError, apiFetch } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { useI18n } from "@/hooks/useI18n";
@@ -165,16 +167,28 @@ export function uploadKbDoc(
       const envelope = (
         body as { error?: { code?: string; message?: string; recoverable?: boolean } }
       )?.error;
+      const lang = useLanguageStore.getState().lang;
       reject(
         new ApiError(
           xhr.status,
           envelope?.code ?? "upload_failed",
-          envelope?.message ?? `上传失败（HTTP ${xhr.status}）`,
+          envelope?.message ??
+            translate(lang, "common.uploadFailed", { msg: `HTTP ${xhr.status}` }),
           envelope?.recoverable ?? false
         )
       );
     };
-    xhr.onerror = () => reject(new ApiError(0, "network_error", "上传失败：连接中断", true));
+    xhr.onerror = () => {
+      const lang = useLanguageStore.getState().lang;
+      reject(
+        new ApiError(
+          0,
+          "network_error",
+          translate(lang, "common.uploadFailed", { msg: translate(lang, "common.uploadNetwork") }),
+          true
+        )
+      );
+    };
     xhr.send(form);
   });
 }
