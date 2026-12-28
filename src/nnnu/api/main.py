@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from nnnu import __version__
 from nnnu.api.routers import (
     agents,
+    analytics,
     attachments,
     book,
     chat,
@@ -367,6 +368,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(settings.router)
     app.include_router(dashboard.router)
+    app.include_router(analytics.router)
     app.include_router(attachments.router)
     app.include_router(knowledge.router)
     app.include_router(github_sources.router)

@@ -1743,3 +1743,53 @@ export interface PartnerWeixinStatus {
 export interface PartnerWeixinStatusResponse {
   status: PartnerWeixinStatus;
 }
+
+/** 学情分析：跨路径薄弱点排行的一条（GET /api/v1/analytics/learning）。 */
+export interface AnalyticsWeakPoint {
+  rank: number;
+  path_id: string;
+  path_title: string;
+  node_id: string;
+  title: string;
+  node_type: NodeType;
+  gate_kind: GateKind;
+  mastery: number;
+  gate: number; // 定量门；定性记 0（靠 gate_kind 区分）
+  gap: number;
+  attempted: number; // 作答过的题数
+  attempts: number; // 作答次数
+  wrong: number; // 答错次数
+  wrong_rate: number; // 0–1
+  last_attempt_at: number | null;
+  causes: string[]; // 该节点题目上已归因的错因键（questions.cause_*）
+}
+
+export interface AnalyticsErrorCauseItem {
+  cause: string;
+  count: number;
+}
+
+export interface AnalyticsErrorCauses {
+  total_questions: number;
+  wrong_questions: number;
+  classified_questions: number;
+  wrong_questions_without_causes: number;
+  distribution: AnalyticsErrorCauseItem[];
+}
+
+export interface AnalyticsDiagnosis {
+  content: string;
+  language: string;
+  generated_at: number;
+  fingerprint: string;
+}
+
+export interface LearningAnalyticsReport {
+  generated_at: number;
+  has_data: boolean;
+  weak_points: AnalyticsWeakPoint[];
+  error_causes: AnalyticsErrorCauses;
+  diagnosis: AnalyticsDiagnosis | null;
+  diagnosis_stale: boolean;
+  language: string;
+}
