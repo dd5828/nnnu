@@ -24,6 +24,7 @@ import {
   Telescope,
   type LucideIcon,
 } from "lucide-react";
+import SessionList from "@/components/chat/SessionList";
 import { useI18n } from "@/hooks/useI18n";
 import { useMounted } from "@/hooks/useMounted";
 import { useTheme } from "@/hooks/useTheme";
@@ -117,7 +118,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   };
 
   return (
-    <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-sidebar-bg text-sidebar-fg">
+    <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-sidebar-bg text-sidebar-fg">
       <div className="flex items-center gap-2 px-4 py-4">
         <span className="text-lg font-semibold">{t("common.appName")}</span>
       </div>
@@ -127,6 +128,9 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           {t("nav.groupLearn")}
         </div>
         <div className="space-y-0.5">{CORE_ITEMS.map(renderLink)}</div>
+
+        {/* 聊天会话列表：记忆下面、实验室上面；原聊天页单独的会话列已并入这里 */}
+        <SessionList onNavigate={onNavigate} />
 
         <div className="mt-3 border-t border-border/60 pt-2">
           <button

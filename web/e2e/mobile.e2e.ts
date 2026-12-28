@@ -76,28 +76,24 @@ test("⑰ 窄屏：侧栏与会话列表都是抽屉，汉堡开、点导航/遮
   expect(await focusedIn("app-sidebar")).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 }); // 复位，回窄屏
 
-  // 会话列表同样是抽屉：默认藏起、toggle 展开（焦点也圈进去）、遮罩收起
+  // 聊天会话列表并入全局侧栏抽屉：原聊天页单独的会话列/抽屉不再存在
   await page.goto("/");
-  const sessions = page.getByTestId("chat-sessions");
-  const sessionsToggle = page.getByTestId("chat-sessions-toggle");
-  await expect(sessions).not.toBeInViewport();
-  await expect(sessionsToggle).toBeVisible();
-  await sessionsToggle.click();
+  await expect(page.getByTestId("chat-sessions")).toHaveCount(0);
+  await expect(page.getByTestId("chat-sessions-toggle")).toHaveCount(0);
+  await navMenu.click();
+  await expect(sidebar).toBeInViewport();
+  const sessions = page.getByTestId("sidebar-sessions");
   await expect(sessions).toBeInViewport();
-  await expect(sessionsToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(sessions).toHaveAttribute("role", "dialog");
-  await expect.poll(() => focusedIn("chat-sessions")).toBe(true);
-  await page.getByTestId("sessions-overlay").click({ position: { x: 380, y: 800 } });
-  await expect(sessions).not.toBeInViewport();
+  await expect(sessions.getByText("解释傅里叶变换", { exact: false }).first()).toBeVisible();
 });
 
 // ㉔ 窄屏：会话进度条整条不渲染——内容列右边没有一点槽位。先断「会话里有多个提问」，
 // 再断「进度条没有」——跟 ㉓（宽屏有）组成对照，才是对槽位门的有效断言。
 test("㉔ 窄屏：同一个会话有多个提问，进度条也不出现（槽位不够）", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("chat-sessions-toggle").click();
+  await page.getByTestId("nav-menu").click();
   await page
-    .getByTestId("chat-sessions")
+    .getByTestId("sidebar-sessions")
     .getByText("解释傅里叶变换", { exact: false })
     .first()
     .click();
