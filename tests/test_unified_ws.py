@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from contextlib import contextmanager
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,6 +39,15 @@ def _receive_until(ws, predicate, limit=100) -> list[dict]:
     raise AssertionError(f"未等到目标事件，已收 {len(events)} 条")
 
 
+@contextmanager
+def _authed_ws(client, *, headers: dict[str, str] | None = None):
+    """建连并送首帧握手令牌（§11.5）：所有正常路径用例都从这里进。"""
+    token = client.get("/api/v1/ws-token").json()["token"]
+    with client.websocket_connect("/api/v1/ws", headers=headers or {}) as ws:
+        ws.send_json({"type": "auth", "token": token})
+        yield ws
+
+
 async def test_event_ordering_per_connection(ws_client):
     install_scripted(
         lambda: ScriptedLLM(
@@ -48,7 +58,7 @@ async def test_event_ordering_per_connection(ws_client):
             ]
         )
     )
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json({"type": "chat", "message": "你好"})
         events = _receive_until(ws, lambda e: e["type"] == "done")
     types = [e["type"] for e in events]
@@ -70,8 +80,8 @@ async def test_two_connections_isolated(ws_client):
 
     install_scripted(factory)
     with (
-        ws_client.websocket_connect("/api/v1/ws") as ws1,
-        ws_client.websocket_connect("/api/v1/ws") as ws2,
+        _authed_ws(ws_client) as ws1,
+        _authed_ws(ws_client) as ws2,
     ):
         ws1.send_json({"type": "chat", "message": "问题A"})
         events1 = _receive_until(ws1, lambda e: e["type"] == "done")
@@ -88,7 +98,7 @@ async def test_two_connections_isolated(ws_client):
 
 
 async def test_ping_heartbeat(ws_client):
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json({"type": "ping"})
         event = ws.receive_json()
         assert event["type"] == "heartbeat"
@@ -107,7 +117,7 @@ async def test_busy_error_recoverable(ws_client):
             yield LLMChunk(finish_reason="stop")
 
     install_scripted(lambda: SlowClient())
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json({"type": "chat", "session_id": "sess-x", "message": "第一个"})
         _receive_until(ws, lambda e: e["type"] == "content_delta")
         # 同 session 并发第二个 → busy error（recoverable=true）
@@ -130,7 +140,7 @@ async def test_stop_turn(ws_client):
             yield LLMChunk(finish_reason="stop")
 
     install_scripted(lambda: SlowClient())
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json({"type": "chat", "message": "停我"})
         events = _receive_until(ws, lambda e: e["type"] == "content_delta")
         turn_id = events[0]["turn_id"]
@@ -155,13 +165,13 @@ async def test_reconnect_replays_buffered_events(ws_client):
             yield LLMChunk(finish_reason="stop")
 
     install_scripted(lambda: SlowClient())
-    with ws_client.websocket_connect("/api/v1/ws") as ws1:
+    with _authed_ws(ws_client) as ws1:
         ws1.send_json({"type": "chat", "message": "长回答"})
         events1 = _receive_until(ws1, lambda e: e["type"] == "content_delta")
         session_id = events1[0]["session_id"]
         last_seq = events1[-1]["seq"]
     # ws1 断开（回合后台继续，阻塞在 release）
-    with ws_client.websocket_connect("/api/v1/ws") as ws2:
+    with _authed_ws(ws_client) as ws2:
         ws2.send_json({"type": "resume", "session_id": session_id, "after_seq": last_seq})
         # 尚无新事件（回合仍阻塞）——不空转等待；先放行回合
         release.set()
@@ -177,7 +187,7 @@ async def test_reconnect_replays_buffered_events(ws_client):
 async def test_resume_finished_synthesized_done(ws_client):
     install_scripted(lambda: ScriptedLLM([ScriptedStep(chunks=["已完成回答"])]))
     session_id = None
-    with ws_client.websocket_connect("/api/v1/ws") as ws1:
+    with _authed_ws(ws_client) as ws1:
         ws1.send_json({"type": "chat", "message": "问题"})
         events1 = _receive_until(ws1, lambda e: e["type"] == "done")
         session_id = events1[0]["session_id"]
@@ -191,7 +201,7 @@ async def test_resume_finished_synthesized_done(ws_client):
             break
         time.sleep(0.05)
     runtime._finished.clear()
-    with ws_client.websocket_connect("/api/v1/ws") as ws2:
+    with _authed_ws(ws_client) as ws2:
         ws2.send_json({"type": "resume", "session_id": session_id})
         events2 = _receive_until(ws2, lambda e: e["type"] == "done")
     done = events2[-1]
@@ -208,7 +218,7 @@ async def test_resume_empty_session_is_not_an_error(ws_client):
     """
     install_scripted(lambda: ScriptedLLM([ScriptedStep(chunks=["好，我们从向量开始。"])]))
     empty = ws_client.post("/api/v1/sessions", json={"capability": "mastery_path"}).json()
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json({"type": "resume", "session_id": empty["id"]})
         # 空会话没有可回放的东西：直接接着说话，一条 error 都不该混进来
         ws.send_json({"type": "chat", "session_id": empty["id"], "message": "继续"})
@@ -218,7 +228,7 @@ async def test_resume_empty_session_is_not_an_error(ws_client):
 
 
 async def test_unknown_type_error(ws_client):
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json({"type": "bogus"})
         event = ws.receive_json()
         assert event["type"] == "error"
@@ -228,7 +238,7 @@ async def test_unknown_type_error(ws_client):
 async def test_turn_start_reports_effective_model(ws_client):
     """§6.10：turn_start 的 model 是生效值——当回合报显式选择，之后的回合报会话里存的。"""
     install_scripted(lambda: ScriptedLLM([ScriptedStep(chunks=["回答"])]))
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json(
             {
                 "type": "chat",
@@ -250,7 +260,7 @@ async def test_turn_start_reports_effective_model(ws_client):
         time.sleep(0.05)
 
     # 新连接、不带 model：沿用会话里的选择（粘性）
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json({"type": "chat", "session_id": "sess-ws-model", "message": "二"})
         events = _receive_until(ws, lambda e: e["type"] == "done")
     assert events[0]["payload"]["model"] == "kimi:kimi-k2"
@@ -258,7 +268,7 @@ async def test_turn_start_reports_effective_model(ws_client):
 
 async def test_invalid_model_ref_returns_error_frame(ws_client):
     """坏 model 引用 fail-fast 成 error 帧，连接不断（后续消息照常处理）。"""
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json({"type": "chat", "message": "问题", "model": "nope:x"})
         event = ws.receive_json()
         assert event["type"] == "error"
@@ -305,7 +315,7 @@ async def test_regenerate_keeps_capability(ws_client, repo_prompts):
     texts = ["第一回合产出", "第二回合产出"]
     scripted = ScriptedLLM([ScriptedStep(chunks=[text]) for text in texts])
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with _authed_ws(ws_client) as ws:
         ws.send_json(
             {
                 "type": "chat",

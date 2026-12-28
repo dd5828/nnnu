@@ -2,10 +2,20 @@
 
 import hashlib
 import math
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+
+
+@contextmanager
+def authed_ws(client, *, headers: dict[str, str] | None = None):
+    """建连并送首帧握手令牌（§11.5）：测试里所有正常 WS 连接都走这个入口。"""
+    token = client.get("/api/v1/ws-token").json()["token"]
+    with client.websocket_connect("/api/v1/ws", headers=headers or {}) as ws:
+        ws.send_json({"type": "auth", "token": token})
+        yield ws
 
 
 @pytest.fixture

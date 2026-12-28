@@ -11,6 +11,7 @@ const OUTBOX_MAX = 20; // 离线排队上限，防无界增长
 
 export class ChatSocket {
   private ws: WebSocket | null = null;
+  private opening = false;
   private manuallyClosed = false;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -53,8 +54,9 @@ export class ChatSocket {
   connect(sessionId: string | null = null): void {
     this.sessionId = sessionId;
     if (
-      this.ws &&
-      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+      this.opening ||
+      (this.ws &&
+        (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING))
     ) {
       return;
     }
@@ -108,25 +110,55 @@ export class ChatSocket {
   }
 
   private open(): void {
+    this.opening = true;
     this.clearTimers();
     this.setStatus(this.reconnectAttempt === 0 ? "connecting" : "reconnecting");
-    const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${protocol}://${window.location.host}/api/v1/ws`);
-    this.ws = ws;
+    void this.fetchToken().then((token) => {
+      this.opening = false;
+      if (this.manuallyClosed) {
+        return;
+      }
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${protocol}://${window.location.host}/api/v1/ws`);
+      this.ws = ws;
 
-    ws.onopen = () => {
-      this.reconnectAttempt = 0;
-      this.setStatus("open");
-      // 断点补发（§7.20）：回合中断线 → 按本回合已收到的 seq 重放
-      if (this.sessionId && this.lastSeq > 0) {
-        ws.send(
-          JSON.stringify({ type: "resume", session_id: this.sessionId, after_seq: this.lastSeq })
-        );
+      ws.onopen = () => {
+        this.reconnectAttempt = 0;
+        this.setStatus("open");
+        // §11.5 首帧握手令牌：服务端要求第一帧是 auth，之后才收业务帧
+        ws.send(JSON.stringify({ type: "auth", token }));
+        // 断点补发（§7.20）：回合中断线 → 按本回合已收到的 seq 重放
+        if (this.sessionId && this.lastSeq > 0) {
+          ws.send(
+            JSON.stringify({ type: "resume", session_id: this.sessionId, after_seq: this.lastSeq })
+          );
+        }
+        while (this.outbox.length > 0) {
+          ws.send(JSON.stringify(this.outbox.shift()));
+        }
+      };
+      this.bindSocket(ws);
+    });
+  }
+
+  /** 建连前领一次性握手令牌（§11.5）；拿不到就返回空串，让服务端拒绝后走重连。 */
+  private async fetchToken(): Promise<string> {
+    try {
+      const response = await fetch("/api/v1/ws-token", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        return "";
       }
-      while (this.outbox.length > 0) {
-        ws.send(JSON.stringify(this.outbox.shift()));
-      }
-    };
+      const payload = (await response.json()) as { token?: unknown };
+      return typeof payload.token === "string" ? payload.token : "";
+    } catch {
+      return "";
+    }
+  }
+
+  private bindSocket(ws: WebSocket): void {
     ws.onmessage = (event: MessageEvent<string>) => {
       this.lastReceivedAt = Date.now();
       let env: StreamEventEnvelope;

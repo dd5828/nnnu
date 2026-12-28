@@ -15,6 +15,7 @@ import json
 import time
 
 import pytest
+from conftest import authed_ws
 from fastapi.testclient import TestClient
 
 from nnnu.api.main import create_app
@@ -150,7 +151,7 @@ def _fence(text: str, lang: str) -> str:
 async def test_visualize_golden_path_svg(ws_client, repo_prompts):
     scripted = _script(ANALYSIS_SVG, _fence(GOOD_SVG, "svg"), REVIEW_OK)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -204,7 +205,7 @@ async def test_visualize_repairs_bad_code_once(ws_client, repo_prompts):
     fixed = _fence(GOOD_SVG, "svg")
     scripted = _script(ANALYSIS_SVG, _fence(BAD_SVG, "svg"), fixed, REVIEW_OK)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -226,7 +227,7 @@ async def test_visualize_echarts_downgrades_to_svg(ws_client, repo_prompts):
         REVIEW_OK,
     )
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -248,7 +249,7 @@ async def test_visualize_falls_back_to_html_when_hopeless(ws_client, repo_prompt
         _fence("还是不对", "mermaid"),
     )
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -264,7 +265,7 @@ async def test_visualize_review_fix_only_accepted_when_valid(ws_client, repo_pro
     review_fixed_bad = '{"verdict": "fixed", "code": "<svg><未闭合></svg>", "notes": "改了"}'
     scripted = _script(ANALYSIS_SVG, _fence(GOOD_SVG, "svg"), review_fixed_bad)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -284,7 +285,7 @@ async def test_visualize_review_fix_accepted_when_valid(ws_client, repo_prompts)
     )
     scripted = _script(ANALYSIS_SVG, _fence(GOOD_SVG, "svg"), review_fixed)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -297,7 +298,7 @@ async def test_visualize_pinned_type_overrides_model(ws_client, repo_prompts):
     """用户 pin 了 mermaid：模型分析说 svg 也按 mermaid 出。"""
     scripted = _script(ANALYSIS_SVG, _fence(GOOD_MERMAID, "mermaid"), REVIEW_OK)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws, config={"render_type": "mermaid"})
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -312,7 +313,7 @@ async def test_visualize_manim_video_without_deps_fails_friendly(ws_client, repo
     """分析段判出动画但本机没有 Manim：友好报错收尾，不再烧生成调用。"""
     scripted = _script(ANALYSIS_MANIM)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error", "stopped"})
 
@@ -338,7 +339,7 @@ async def test_visualize_manim_branch_runs_animation(ws_client_mock_render):
         '{"summary_text": "正弦波生成动画。", "key_points": ["正弦"]}',
     )
     install_scripted(lambda: scripted)
-    with ws_client_mock_render.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client_mock_render) as ws:
         _run_visualize(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -367,7 +368,7 @@ async def test_visualize_invalid_config_fails_fast(ws_client):
         return client
 
     install_scripted(factory)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_visualize(ws, config={"render_type": "pie"})
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error", "stopped"})
 

@@ -13,6 +13,12 @@ import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from nnnu.api.security import (
+    WS_TOKEN_TTL_S,
+    consume_ws_token,
+    issue_ws_token,
+    origin_allowed,
+)
 from nnnu.core.events import StreamEventType
 from nnnu.core.ids import new_id
 from nnnu.runtime.orchestrator import TurnBusyError, TurnRejected
@@ -23,6 +29,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 HEARTBEAT_INTERVAL_S = 30.0  # §7.20 心跳
+WS_AUTH_TIMEOUT_S = 10.0  # 首帧握手令牌的超时（§11.5）
 
 
 def _frame(
@@ -55,9 +62,33 @@ async def _heartbeat(send_queue: asyncio.Queue, closed: asyncio.Event) -> None:
         pass
 
 
+@router.get("/api/v1/ws-token")
+async def ws_token() -> dict[str, object]:
+    """建 WS 前领一个一次性短期握手令牌（§11.5；同源 REST，跨源 JS 读不到响应）。"""
+    return {"token": issue_ws_token(), "expires_in": int(WS_TOKEN_TTL_S)}
+
+
+async def _authenticate(ws: WebSocket) -> bool:
+    """首帧必须是 {"type":"auth","token":...}；令牌单次有效、10 秒内要送到。"""
+    try:
+        first = await asyncio.wait_for(ws.receive_json(), timeout=WS_AUTH_TIMEOUT_S)
+    except (asyncio.TimeoutError, WebSocketDisconnect, ValueError, RuntimeError):
+        return False
+    if not isinstance(first, dict) or first.get("type") != "auth":
+        return False
+    return consume_ws_token(str(first.get("token") or ""))
+
+
 @router.websocket("/api/v1/ws")
 async def unified_ws(ws: WebSocket) -> None:
+    # 同源校验在 accept 之前：跨站页面连不进来（浏览器一定带 Origin）
+    if not origin_allowed(ws.headers.get("origin", ""), ws.headers.get("host", "")):
+        await ws.close(code=1008, reason="origin_not_allowed")
+        return
     await ws.accept()
+    if not await _authenticate(ws):
+        await ws.close(code=1008, reason="auth_failed")
+        return
     runtime: TurnRuntimeManager = ws.app.state.runtime
     send_queue: asyncio.Queue[dict | None] = asyncio.Queue()
     closed = asyncio.Event()

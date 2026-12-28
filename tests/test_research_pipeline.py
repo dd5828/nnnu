@@ -30,6 +30,7 @@ import time
 from typing import AsyncIterator
 
 import pytest
+from conftest import authed_ws
 from fastapi.testclient import TestClient
 
 from nnnu.api.main import create_app
@@ -403,7 +404,7 @@ def test_source_marker_numbers_and_titles():
 async def test_two_turn_golden_path(ws_client, fake_search):
     scripted = _script()
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         # ── 回合 1：澄清 → 分解 → 大纲（到此为止，等用户答复）──
         first = _turn(ws, message=TOPIC, config={"depth": "standard", "mode": "report"})
 
@@ -446,7 +447,7 @@ async def test_two_turn_golden_path(ws_client, fake_search):
     assert [item["title"] for item in json.loads(rows[0]["subtopics"])] == ["检索链路", "工程取舍"]
 
     # ── 回合 2：打字「确认」→ 检索 ×2 → 成稿 ──
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         second = _turn(ws, message="确认", session_id=session_id)
 
     assert second[-1]["type"] == "done"
@@ -551,7 +552,7 @@ async def test_subtopics_go_concurrent_but_land_in_outline_order(ws_client, slow
     """
     routed = _RoutedLLM()
     install_scripted(lambda: routed)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _turn(ws, message=TOPIC)
         session_id = "sess-research"
         _wait_turn_settled(ws_client, session_id)
@@ -601,7 +602,7 @@ async def test_subtopic_failure_only_warns(ws_client, fake_search):
     tail = _research_steps()[2:]  # 第二个子问题 + 成稿照常
     scripted = _script(turn2=[*bad, *tail])
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _turn(ws, message=TOPIC)
         session_id = "sess-research"
         _wait_turn_settled(ws_client, session_id)
@@ -641,7 +642,7 @@ async def test_revision_redecomposes_in_place(ws_client, fake_search):
     ]
     scripted = _script(turn2=steps)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _turn(ws, message=TOPIC)
         session_id = "sess-research"
         _wait_turn_settled(ws_client, session_id)
@@ -667,7 +668,7 @@ async def test_confirm_action_beats_wording(ws_client, fake_search):
     """前端确认按钮：config 里带 research_action 就算数，不必指望用户打出确认词。"""
     scripted = _script()
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _turn(ws, message=TOPIC)
         session_id = "sess-research"
         _wait_turn_settled(ws_client, session_id)
@@ -688,7 +689,7 @@ async def test_answer_mode_swaps_report_prompt(ws_client, fake_search):
     """mode=answer：四阶段与两段式不变，只把成稿段换成「直接作答」的提示词。"""
     scripted = _script()
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _turn(ws, message=TOPIC, config={"depth": "quick", "mode": "answer"})
         session_id = "sess-research"
         _wait_turn_settled(ws_client, session_id)
@@ -715,7 +716,7 @@ async def test_long_outline_report_is_written_in_stages(ws_client, fake_search):
         ]
     )
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _turn(ws, message=TOPIC, config={"depth": "standard", "mode": "report"})
         session_id = "sess-research"
         _wait_turn_settled(ws_client, session_id)
@@ -806,7 +807,7 @@ async def test_stale_researching_run_does_not_swallow_new_question(ws_client, fa
         ]
     )
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _turn(ws, message=TOPIC)
         session_id = "sess-research"
         _wait_turn_settled(ws_client, session_id)
@@ -819,7 +820,7 @@ async def test_stale_researching_run_does_not_swallow_new_question(ws_client, fa
     # 换一份脚本：新问题应当从澄清重新开始（而不是接着旧大纲查）
     fresh = _script()
     install_scripted(lambda: fresh)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         third = _turn(ws, message="换个题目：调研向量数据库选型", session_id=session_id)
 
     assert third[-1]["type"] == "done"
@@ -840,7 +841,7 @@ async def test_invalid_params_fail_fast(ws_client):
         return client
 
     install_scripted(factory)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         events = _turn(ws, message=TOPIC, config={"depth": "extreme", "mode": "report"})
 
     errors = _of(events, "error")
@@ -861,7 +862,7 @@ async def test_broken_outline_falls_back_to_single_subtopic(ws_client, fake_sear
         ]
     )
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         first = _turn(ws, message=TOPIC)
 
     assert first[-1]["type"] == "done"

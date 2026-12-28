@@ -28,6 +28,7 @@ import json
 import time
 
 import pytest
+from conftest import authed_ws
 from fastapi.testclient import TestClient
 
 from nnnu.api.main import create_app
@@ -367,7 +368,7 @@ async def test_mastery_golden_path(ws_client):
     scripted = _script()
     install_scripted(lambda: scripted)  # 必须同一实例：步序即全局调用序
     sessions = ws_client.app.state.runtime._sessions
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         # ---- 负例：坏 path_id / 坏配置 → 一条不可恢复 error，且一次模型都没打 ----
         ghost = _run(ws, ws_client, message="继续学习", config={"path_id": GHOST}, trailing=1)
         errors = _events_of(ghost, "error")

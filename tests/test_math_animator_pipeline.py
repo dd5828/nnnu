@@ -17,6 +17,7 @@ import json
 import time
 
 import pytest
+from conftest import authed_ws
 from fastapi.testclient import TestClient
 
 from nnnu.api.main import create_app
@@ -156,7 +157,7 @@ async def test_math_animator_golden_path(ws_client):
     """金路径：4 次 LLM 调用跑完六阶段，产出可下载的视频产物。"""
     scripted = _script(ANALYSIS, DESIGN, _fence(GOOD_CODE), SUMMARY)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_animator(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -214,7 +215,7 @@ async def test_math_animator_repairs_after_injected_failure(ws_client):
     """注入 NNNU_MOCK_FAIL → 渲染失败一次 → 修复 → 第二次成功（attempts=2）。"""
     scripted = _script(ANALYSIS, DESIGN, _fence(FAIL_CODE), _fence(GOOD_CODE), SUMMARY)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_animator(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -249,7 +250,7 @@ async def test_math_animator_gives_up_after_four_attempts(ws_client):
         SUMMARY,
     )
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_animator(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -273,7 +274,7 @@ async def test_math_animator_stops_when_repair_has_no_code(ws_client):
         ANALYSIS, DESIGN, _fence(FAIL_CODE), "这次我解释一下为什么失败（但没有代码块）", SUMMARY
     )
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_animator(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -288,7 +289,7 @@ async def test_math_animator_no_scene_class_goes_to_repair(ws_client):
     """代码里没有场景类：本地判掉不进渲染进程，直接让模型修，修好第二轮成功。"""
     scripted = _script(ANALYSIS, DESIGN, _fence(NO_SCENE_CODE), _fence(GOOD_CODE), SUMMARY)
     install_scripted(lambda: scripted)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_animator(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error"})
 
@@ -309,7 +310,7 @@ async def test_math_animator_missing_deps_friendly_error(ws_client_real_deps):
         return client
 
     install_scripted(factory)
-    with ws_client_real_deps.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client_real_deps) as ws:
         _run_animator(ws)
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error", "stopped"})
 
@@ -333,7 +334,7 @@ async def test_math_animator_invalid_quality_fails_fast(ws_client):
         return client
 
     install_scripted(factory)
-    with ws_client.websocket_connect("/api/v1/ws") as ws:
+    with authed_ws(ws_client) as ws:
         _run_animator(ws, config={"quality": "ultra"})
         events = _receive_until(ws, lambda e: e["type"] in {"done", "error", "stopped"})
 
