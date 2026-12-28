@@ -1,7 +1,7 @@
 {
   "common": {
     "appName": "nnnu",
-    "tagline": "AI 学习工作台",
+    "tagline": "本地优先的课程学习助手",
     "language": "语言",
     "theme": "主题",
     "themeLight": "浅色",
@@ -33,7 +33,7 @@
     "sessionList": "会话",
     "untitled": "未命名会话",
     "noSessions": "还没有会话",
-    "emptyHint": "提问、贴题目或上传文档——回答会带上知识库的引用出处。",
+    "emptyHint": "上传课程资料开始学习：在聊天里提问、练题，去「掌握路径」定学习路线，薄弱点与错因会汇总到「学情分析」。",
     "starterFinding": "正在找接下来值得探索的内容…",
     "starterReroll": "换一批建议",
     "starterSuggest": "推荐接下来学什么",
@@ -205,6 +205,9 @@
     "hint": "图可以存进笔记本，想追问细节就回聊天页接着说"
   },
   "nav": {
+    "groupLearn": "学习",
+    "groupLab": "实验室",
+    "groupLabHint": "扩展与实验性功能（默认收起）",
     "home": "首页",
     "book": "活书",
     "coWriter": "协作写作",

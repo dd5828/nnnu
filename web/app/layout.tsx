@@ -6,7 +6,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "nnnu",
-  description: "nnnu — 本地优先的个人 AI 学习工作台 / Local-first personal AI learning workspace",
+  description:
+    "nnnu — 本地优先的课程学习助手：资料检索、学习路径、错题与学情分析 / Local-first course learning assistant",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

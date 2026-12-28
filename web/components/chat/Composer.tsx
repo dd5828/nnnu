@@ -129,8 +129,10 @@ export default function Composer() {
     void handleUpload(transfer.files);
   };
 
+  const canSend = text.trim().length > 0 || attachments.length > 0 || pendingRefCount > 0;
+
   return (
-    <div className="border-t border-border/70 px-4 py-3">
+    <div className="border-t border-border/50 px-4 pb-4 pt-3">
       <div className="mx-auto max-w-3xl">
         {(attachments.length > 0 || pendingRefCount > 0 || uploading) && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
@@ -155,7 +157,7 @@ export default function Composer() {
           </div>
         )}
         {uploadError && <div className="mb-2 text-xs text-danger">{uploadError}</div>}
-        <div className="rounded-2xl border border-border bg-surface p-2 focus-within:border-primary/50">
+        <div className="composer-shell rounded-3xl border border-border/80 bg-surface px-3 pb-2 pt-0.5">
           {/* 文字独占整行，工具条在下面一行：左边会话级选择（知识库/模型）+ 附件，右边发送 */}
           <textarea
             ref={textareaRef}
@@ -171,9 +173,9 @@ export default function Composer() {
             }}
             placeholder={t(placeholderKey)}
             rows={1}
-            className="max-h-40 min-h-[2.25rem] w-full resize-none bg-transparent px-1.5 py-1.5 text-sm outline-none placeholder:text-muted"
+            className="block max-h-48 min-h-[3rem] w-full resize-none bg-transparent px-2 pb-1 pt-3 text-[15px] leading-6 outline-none placeholder:text-muted/80"
           />
-          <div className="mt-1 flex items-center gap-1">
+          <div className="mt-0.5 flex flex-wrap items-center gap-0.5 border-t border-border/40 pt-1.5">
             <CapabilitySelector />
             <ResearchSettings />
             <VisualizeSettings />
@@ -185,7 +187,7 @@ export default function Composer() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-lg p-2 text-muted transition-colors hover:bg-accent hover:text-foreground"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-accent hover:text-foreground"
               title={t("chat.attachHint")}
               aria-label={t("chat.attach")}
             >
@@ -202,7 +204,7 @@ export default function Composer() {
               <button
                 type="button"
                 onClick={stop}
-                className="ml-auto rounded-xl bg-danger/10 p-2 text-danger transition-colors hover:bg-danger/20"
+                className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-danger/10 text-danger transition-colors hover:bg-danger/20"
                 aria-label={t("chat.stop")}
               >
                 <CircleStop className="h-4 w-4" />
@@ -211,8 +213,8 @@ export default function Composer() {
               <button
                 type="button"
                 onClick={() => void handleSubmit()}
-                disabled={!text.trim() && attachments.length === 0 && pendingRefCount === 0}
-                className="ml-auto rounded-xl bg-primary p-2 text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-40"
+                disabled={!canSend}
+                className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:bg-accent disabled:text-muted disabled:opacity-100 disabled:shadow-none"
                 aria-label={t("chat.send")}
               >
                 <Send className="h-4 w-4" />

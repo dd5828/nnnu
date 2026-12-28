@@ -30,8 +30,8 @@ describe("locales 键集合", () => {
 
 describe("translate", () => {
   it("命中目标语言", () => {
-    expect(translate("zh", "common.tagline")).toBe("AI 学习工作台");
-    expect(translate("en", "common.tagline")).toBe("AI learning workbench");
+    expect(translate("zh", "common.tagline")).toBe("本地优先的课程学习助手");
+    expect(translate("en", "common.tagline")).toBe("Local-first course learning assistant");
   });
 
   it("zh 缺键回退英文", () => {

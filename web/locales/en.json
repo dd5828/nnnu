@@ -1,7 +1,7 @@
 {
   "common": {
     "appName": "nnnu",
-    "tagline": "AI learning workbench",
+    "tagline": "Local-first course learning assistant",
     "language": "Language",
     "theme": "Theme",
     "themeLight": "Light",
@@ -33,7 +33,7 @@
     "sessionList": "Sessions",
     "untitled": "Untitled",
     "noSessions": "No sessions yet",
-    "emptyHint": "Ask a question, paste a problem, or attach a document — answers come with citations from your knowledge base.",
+    "emptyHint": "Upload course material to start: ask and practice in chat, follow a learning path, and track weak points and error causes in Analytics.",
     "starterFinding": "Finding what to explore next…",
     "starterReroll": "Suggest something else",
     "starterSuggest": "Suggest what to explore next",
@@ -205,6 +205,9 @@
     "hint": "Figures can be saved to a notebook; follow up in chat for details"
   },
   "nav": {
+    "groupLearn": "Learn",
+    "groupLab": "Lab",
+    "groupLabHint": "Extended and experimental features (collapsed by default)",
     "home": "Home",
     "book": "Book",
     "coWriter": "Co-Writer",

@@ -534,8 +534,9 @@ test("⑮ 深度研究：两段式回合（大纲确认 → 检索成稿），�
 });
 
 test("⑯ 调研历史：跑过的那次在列表里，点进去看大纲、报告与来源", async ({ page }) => {
-  // 侧栏入口（本页是本批新增的第 14 个 nav 项，先证明它点得进来）
+  // 侧栏「实验室」入口（默认收起，先展开再点进去）
   await page.goto("/");
+  await page.getByTestId("nav-lab-toggle").click();
   await page.getByRole("link", { name: "调研" }).click();
   await expect(page).toHaveURL(/\/research$/);
 
