@@ -849,6 +849,8 @@
     "graphHint": "L3 画像 → L2 事实 → L1 事件；点任一 L3 节点展开到原始事件。",
     "graphExpandedHint": "已展开该节点的证据链；点节点继续往下看，或返回全景。",
     "graphReset": "返回全景",
+    "graphRotateHint": "按住拖动可 3D 自由旋转（上下左右都行）",
+    "graphResetRotation": "回正",
     "graphBroken": "断链",
     "graphEmpty": "还没有可画的东西——先去聊几轮，或点「立即整合」。",
     "graphModeEvidence": "证据链",

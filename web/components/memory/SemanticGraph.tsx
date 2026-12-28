@@ -10,9 +10,12 @@
  */
 
 import { useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, RotateCcw } from "lucide-react";
 import { useI18n } from "@/hooks/useI18n";
+import { useRingRotation } from "@/hooks/useRingRotation";
+import { labelPill } from "@/lib/graph-labels";
 import { previewText } from "@/lib/memory";
+import { projectGraph3D } from "@/lib/graph-3d";
 import {
   ENTITY_TYPES,
   entityFill,
@@ -34,11 +37,15 @@ export default function SemanticGraph({ payload, isLoading, error }: Props) {
   const nodes = payload?.nodes ?? [];
   const edges = payload?.edges ?? [];
   // 依赖整个 payload：`payload?.nodes ?? []` 每次渲染都是新数组，不能进 deps
-  const layout = useMemo(
-    () => layoutSemanticGraph(payload?.nodes ?? [], payload?.edges ?? []),
+  const baseLayout = useMemo(
+    () => layoutSemanticGraph(payload?.nodes ?? [], payload?.edges ?? [], { labelLimit: 12 }),
     [payload]
   );
-  const showLabels = layout.nodes.length <= 48;
+  const rotation = useRingRotation();
+  const projected = useMemo(
+    () => projectGraph3D(baseLayout, rotation.rotation),
+    [baseLayout, rotation.rotation]
+  );
 
   const typeOf = useMemo(() => {
     const map = new Map<string, string>();
@@ -104,88 +111,138 @@ export default function SemanticGraph({ payload, isLoading, error }: Props) {
         <span>{t("memory.semanticRelations", { n: String(edges.length) })}</span>
       </div>
 
-      <svg
-        data-testid="semantic-graph-svg"
-        viewBox={`0 0 ${layout.width} ${layout.height}`}
-        role="img"
-        aria-label={t("memory.graphModeSemantic")}
-        className="mt-2 h-[440px] w-full select-none"
-      >
-        <defs>
-          <marker
-            id="semantic-arrow"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto-start-reverse"
-          >
-            <path d="M 0 1 L 9 5 L 0 9 z" style={{ fill: "var(--muted)" }} />
-          </marker>
-        </defs>
-        <g>
-          {layout.edges.map((edge) => {
-            const types = edgeTypes.get(`${edge.source}\u0000${edge.target}`) ?? [];
+      <div className="relative mt-3 overflow-hidden rounded-2xl border border-border/60 bg-background/40 p-2">
+        <svg
+          {...rotation.svgProps}
+          data-testid="semantic-graph-svg"
+          viewBox={`0 0 ${projected.width} ${projected.height}`}
+          role="img"
+          aria-label={t("memory.graphModeSemantic")}
+          style={{ touchAction: "pan-y" }}
+          className={`h-[360px] w-full select-none sm:h-[420px] ${
+            rotation.dragging ? "cursor-grabbing" : "cursor-grab"
+          }`}
+        >
+          <defs>
+            <marker
+              id="semantic-arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 9 5 L 0 9 z" style={{ fill: "var(--muted)" }} />
+            </marker>
+          </defs>
+          {projected.rings.map((ring) => (
+            <path
+              key={ring.layer}
+              d={ring.path}
+              fill="none"
+              style={{ stroke: "var(--border)" }}
+              strokeWidth={1}
+              strokeDasharray="3 5"
+              opacity={0.7}
+            />
+          ))}
+          <g>
+            {projected.edges.map((edge) => {
+              const types = edgeTypes.get(`${edge.source}\u0000${edge.target}`) ?? [];
+              const active =
+                hovered !== null && (edge.source === hovered || edge.target === hovered);
+              return (
+                <line
+                  key={`${edge.source}->${edge.target}`}
+                  x1={edge.x1}
+                  y1={edge.y1}
+                  x2={edge.x2}
+                  y2={edge.y2}
+                  style={{ stroke: active ? "var(--primary)" : "var(--border)" }}
+                  strokeWidth={active ? 2.5 : 1.5}
+                  opacity={hovered !== null && !active ? 0.4 : 1}
+                  markerEnd="url(#semantic-arrow)"
+                >
+                  <title>{`${edge.source} —${types.join(" / ")}→ ${edge.target}`}</title>
+                </line>
+              );
+            })}
+          </g>
+          {projected.nodes.map((item) => {
+            const node = item.node;
+            const isHovered = hovered === node.id;
+            const pill = labelPill(item);
             return (
-              <line
-                key={`${edge.source}->${edge.target}`}
-                x1={edge.x1}
-                y1={edge.y1}
-                x2={edge.x2}
-                y2={edge.y2}
-                style={{ stroke: "var(--border)" }}
-                strokeWidth={2}
-                markerEnd="url(#semantic-arrow)"
+              <g
+                key={node.id}
+                data-testid="semantic-graph-node"
+                data-id={node.id}
+                data-type={typeOf.get(node.id) ?? "other"}
+                onMouseEnter={() => setHovered(node.id)}
+                onMouseLeave={() => setHovered(null)}
+                opacity={isHovered ? 1 : item.opacity}
               >
-                <title>{`${edge.source} —${types.join(" / ")}→ ${edge.target}`}</title>
-              </line>
+                <title>{node.id}</title>
+                <circle
+                  cx={item.x}
+                  cy={item.y}
+                  r={item.r}
+                  style={{
+                    fill: entityFill(typeOf.get(node.id) ?? "other"),
+                    stroke: isHovered ? "var(--primary)" : "var(--surface)",
+                  }}
+                  strokeWidth={2}
+                />
+                <rect
+                  x={pill.x}
+                  y={pill.y}
+                  width={pill.width}
+                  height={pill.height}
+                  rx={pill.height / 2}
+                  fill="var(--surface)"
+                  stroke={isHovered ? "var(--primary)" : "var(--border)"}
+                  strokeWidth={0.8}
+                  opacity={0.94}
+                />
+                <text
+                  x={item.labelX}
+                  y={item.labelY}
+                  textAnchor={item.labelAnchor}
+                  fontSize={11}
+                  fontWeight={isHovered ? 600 : 400}
+                  style={{ fill: "var(--foreground)" }}
+                >
+                  {item.label}
+                </text>
+              </g>
             );
           })}
-        </g>
-        {layout.nodes.map((node) => (
-          <g
-            key={node.id}
-            data-testid="semantic-graph-node"
-            data-id={node.id}
-            data-type={typeOf.get(node.id) ?? "other"}
-            onMouseEnter={() => setHovered(node.id)}
-            onMouseLeave={() => setHovered(null)}
+        </svg>
+        {rotation.isRotated && (
+          <button
+            type="button"
+            data-testid="graph-reset-rotation"
+            onClick={rotation.reset}
+            className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-lg border border-border bg-surface/90 px-2 py-1 text-[11px] text-muted shadow-sm transition-colors hover:bg-accent hover:text-foreground"
           >
-            <title>{node.id}</title>
-            <circle
-              cx={node.x}
-              cy={node.y}
-              r={node.r}
-              style={{
-                fill: entityFill(typeOf.get(node.id) ?? "other"),
-                stroke: hovered === node.id ? "var(--primary)" : "var(--surface)",
-              }}
-              strokeWidth={2}
-            />
-            {(showLabels || hovered === node.id) && (
-              <text
-                x={node.x}
-                y={node.y + node.r + 13}
-                textAnchor="middle"
-                fontSize={11}
-                style={{ fill: "var(--foreground)" }}
-              >
-                {node.label}
-              </text>
-            )}
-          </g>
-        ))}
-      </svg>
+            <RotateCcw className="h-3 w-3" />
+            {t("memory.graphResetRotation")}
+          </button>
+        )}
+      </div>
 
       {/* 实体清单：类型文字标签是颜色之外的第二通道 */}
-      <ul data-testid="semantic-entity-list" className="mt-3 max-h-56 space-y-1 overflow-y-auto">
+      <ul
+        data-testid="semantic-entity-list"
+        className="mt-4 max-h-64 space-y-1.5 overflow-y-auto pr-1"
+      >
         {nodes.map((node) => (
           <li
             key={node.name}
             data-testid="semantic-entity-row"
             data-type={node.type}
-            className="flex items-start gap-2 rounded-lg px-2 py-1.5 text-xs"
+            className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-background/30 px-3 py-2 text-xs"
           >
             <span
               aria-hidden
@@ -193,7 +250,9 @@ export default function SemanticGraph({ payload, isLoading, error }: Props) {
               style={{ background: entityFill(node.type) }}
             />
             <span className="shrink-0 font-medium">{node.name}</span>
-            <span className="shrink-0 text-muted">{t(entityTypeLabelKey(node.type))}</span>
+            <span className="mt-0.5 shrink-0 rounded bg-accent/70 px-1.5 py-0.5 text-[10px] text-muted">
+              {t(entityTypeLabelKey(node.type))}
+            </span>
             <span className="min-w-0 flex-1 break-words text-muted">
               {node.samples[0] ? previewText(node.samples[0], 60) : ""}
             </span>
@@ -205,12 +264,12 @@ export default function SemanticGraph({ payload, isLoading, error }: Props) {
       </ul>
 
       {/* 关系清单：有向（—类型→），关系短语不靠图形单独表达 */}
-      <ul data-testid="semantic-relation-list" className="mt-2 max-h-40 space-y-1 overflow-y-auto">
+      <ul data-testid="semantic-relation-list" className="mt-3 max-h-44 space-y-1 overflow-y-auto">
         {edges.map((edge) => (
           <li
             key={`${edge.source}->${edge.target}:${edge.type}`}
             data-testid="semantic-relation-row"
-            className="flex items-start gap-2 rounded-lg px-2 py-1 text-xs text-muted"
+            className="flex items-start gap-2 rounded-lg px-3 py-1.5 text-xs text-muted transition-colors hover:bg-accent/40"
           >
             <span className="shrink-0 text-foreground">{edge.source}</span>
             <span className="shrink-0">—{edge.type}→</span>

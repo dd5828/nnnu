@@ -1,8 +1,8 @@
-/** 记忆图谱布局（§7.10 验收②）：纯函数力导向（Fruchterman-Reingold 简化版）。
+/** 记忆图谱布局（§7.10 验收②）：三层同心圆环布局（自研，确定性纯函数）。
  *
- * 为什么自研不拉库：图画布小（几十个节点）、要确定性（单测钉死同一输入同一
- * 输出，不靠随机种子）、且仓库既有的可视化约定是「纯函数 + 单测」（见 chat-rail）。
- * 力导向迭代在数据变化时一次性算完，不做逐帧物理循环。
+ * 为什么用圆环而不是力导向：记忆本身就是分层的——L3 画像在中心、L2 事实在
+ * 中环、L1 事件在外环，圆环把「层级」直接画出来，比一团力导向点阵直观；
+ * 圆环位置只由节点层与输入顺序决定，同一输入永远同一输出（单测钉死）。
  *
  * 渲染约定（dataviz 规则）：边 2px、节点直径 ≥16px、节点带 2px surface 描边；
  * 颜色只表达「层」，文字一律墨色 token，色觉障碍读者靠标签与图例辨认。
@@ -10,11 +10,17 @@
 
 import type { MemoryGraphEdge, MemoryGraphNode } from "@/types/api";
 
+export type LabelAnchor = "start" | "middle" | "end";
+
 export interface GraphLayoutNode extends MemoryGraphNode {
   x: number;
   y: number;
   r: number;
   label: string;
+  /** 标签胶囊的锚点位置与对齐方式（渲染层据此画底框，不自己算角度）。 */
+  labelX: number;
+  labelY: number;
+  labelAnchor: LabelAnchor;
 }
 
 export interface GraphLayoutEdge {
@@ -26,11 +32,18 @@ export interface GraphLayoutEdge {
   y2: number;
 }
 
+export interface GraphRing {
+  layer: string;
+  radius: number;
+}
+
 export interface GraphLayout {
   width: number;
   height: number;
   nodes: GraphLayoutNode[];
   edges: GraphLayoutEdge[];
+  /** 同心圆环辅助线：L2 中环 / L1 外环（没有节点就没有对应环）。 */
+  rings: GraphRing[];
 }
 
 /** 节点半径按层递减：L3 画像最大 → L2 事实 → L1 原始行；断链结点同 L2。 */
@@ -60,124 +73,148 @@ interface Options {
   labelLimit?: number;
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** 把一个节点按角度摆在圆环上（radius=0 时就在圆心）。 */
+function ringPoint(cx: number, cy: number, radius: number, angle: number): Point {
+  return { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) };
+}
+
+/** 标签放在节点外侧的径向方向；上/下/左/右分别给不同对齐，尽量不压别的节点。 */
+function labelPlacement(
+  cx: number,
+  cy: number,
+  x: number,
+  y: number,
+  r: number
+): { labelX: number; labelY: number; labelAnchor: LabelAnchor } {
+  const dx = x - cx;
+  const dy = y - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) {
+    // 圆心节点（单独一个 L3 / 单个实体）：标签放正下方
+    return { labelX: x, labelY: y + r + 18, labelAnchor: "middle" };
+  }
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const gap = r + 10;
+  const anchor: LabelAnchor = ux > 0.35 ? "start" : ux < -0.35 ? "end" : "middle";
+  return {
+    labelX: x + ux * gap + (anchor === "start" ? 2 : anchor === "end" ? -2 : 0),
+    labelY: y + uy * gap + 4,
+    labelAnchor: anchor,
+  };
+}
+
 /**
- * 计算布局：同一输入 + 同一参数 → 同一输出（初值按输入序摆圆，无随机）。
- * 边只连两端都存在的节点；越界坐标夹回画布。
+ * 计算布局：同一输入 + 同一参数 → 同一输出。
+ *
+ * - L3 在中心（多个时围成小内环）；
+ * - L2 均分在中环；L1 均分在外环（展开 L3/L2 之后才出现）；
+ * - 有外环时中环自动收小，外环封在画布内；
+ * - 边只连两端都存在的节点，端点停在节点圆周上；越界坐标夹回画布。
  */
 export function layoutGraph(
   nodes: MemoryGraphNode[],
   edges: MemoryGraphEdge[],
   options: Options = {}
 ): GraphLayout {
-  const width = options.width ?? 760;
-  const height = options.height ?? 440;
-  const iterations = options.iterations ?? 240;
+  const width = options.width ?? 840;
+  const height = options.height ?? 560;
   const labelLimit = options.labelLimit ?? 18;
+  const cx = width / 2;
+  const cy = height / 2;
 
-  const count = nodes.length;
-  const points = nodes.map((_, index) => {
-    if (count === 1) {
-      return { x: width / 2, y: height / 2 };
+  const l3: number[] = [];
+  const l2: number[] = [];
+  const l1: number[] = [];
+  nodes.forEach((node, index) => {
+    if (node.layer === "l3") {
+      l3.push(index);
+    } else if (node.layer === "l2") {
+      l2.push(index);
+    } else {
+      l1.push(index);
     }
-    const angle = (2 * Math.PI * index) / count - Math.PI / 2;
-    const ring = Math.min(width, height) * 0.34;
+  });
+
+  const points: Point[] = nodes.map(() => ({ x: cx, y: cy }));
+  const rings: GraphRing[] = [];
+  // 可用最大半径：给外侧标签留出上下边距（画布高 560 时 ≈240）
+  const maxRadius = Math.min(width / 2 - 80, height / 2 - 40);
+
+  // L3：单个在圆心；多个围成小内环（从正上方起顺时针）
+  if (l3.length > 0) {
+    const radius = l3.length === 1 ? 0 : Math.min(52, 24 + l3.length * 10);
+    l3.forEach((index, order) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * order) / l3.length;
+      points[index] = ringPoint(cx, cy, radius, angle);
+    });
+  }
+
+  // 中环（L2）：有 L1 外环时收小，给外环腾空间；只有一个且没有更内层时放圆心
+  const hasL1 = l1.length > 0;
+  const hasL3 = l3.length > 0;
+  let l2Radius = 0;
+  if (l2.length > 0) {
+    const centered = l2.length === 1 && !hasL3;
+    if (centered) {
+      l2Radius = 0;
+    } else {
+      const base = hasL1
+        ? Math.max(110, Math.min(155, 60 + l2.length * 9))
+        : Math.max(125, Math.min(215, 50 + l2.length * 12));
+      l2Radius = Math.min(base, hasL1 ? maxRadius - 82 : maxRadius);
+      l2.forEach((index, order) => {
+        const angle = -Math.PI / 2 + (2 * Math.PI * order) / l2.length;
+        points[index] = ringPoint(cx, cy, l2Radius, angle);
+      });
+    }
+    if (l2Radius > 0) {
+      rings.push({ layer: "l2", radius: l2Radius });
+    }
+  }
+
+  // 外环（L1）：只在中环外面摆；没有 L2 时直接从外圈起
+  let l1Radius = 0;
+  if (hasL1) {
+    const base = Math.max(l2Radius + 86, 175 + Math.min(40, l1.length * 4));
+    l1Radius = Math.min(base, maxRadius);
+    l1.forEach((index, order) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * order) / l1.length;
+      points[index] = ringPoint(cx, cy, l1Radius, angle);
+    });
+    rings.push({ layer: "l1", radius: l1Radius });
+  }
+
+  const layoutNodes: GraphLayoutNode[] = nodes.map((node, index) => {
+    const point = points[index];
+    const r = nodeRadius(node);
+    const placement = labelPlacement(cx, cy, point.x, point.y, r);
     return {
-      x: width / 2 + ring * Math.cos(angle),
-      y: height / 2 + ring * Math.sin(angle),
+      ...node,
+      x: round(point.x),
+      y: round(point.y),
+      r,
+      label: truncateLabel(node.text || node.id, labelLimit),
+      labelX: round(placement.labelX),
+      labelY: round(placement.labelY),
+      labelAnchor: placement.labelAnchor,
     };
   });
 
   const byId = new Map<string, number>();
   nodes.forEach((node, index) => byId.set(node.id, index));
-  const links: Array<[number, number]> = [];
+  const layoutEdges: GraphLayoutEdge[] = [];
   for (const edge of edges) {
     const a = byId.get(edge.source);
     const b = byId.get(edge.target);
-    if (a !== undefined && b !== undefined && a !== b) {
-      links.push([a, b]);
+    if (a === undefined || b === undefined || a === b) {
+      continue;
     }
-  }
-
-  if (count > 1) {
-    const area = width * height;
-    // 理想边长：标准 FR 取 sqrt(面积/节点数)，但节点少时会大过半个画布——封顶到
-    // 0.35×短边，稀疏图才会聚在中间而不是被推到边界（大图不受影响）。
-    const k = Math.min(Math.sqrt(area / count), Math.min(width, height) * 0.35);
-    let temperature = Math.min(width, height) * 0.12;
-    for (let step = 0; step < iterations; step += 1) {
-      const disp = points.map(() => ({ x: 0, y: 0 }));
-      for (let i = 0; i < count; i += 1) {
-        for (let j = i + 1; j < count; j += 1) {
-          const dx = points[i].x - points[j].x;
-          const dy = points[i].y - points[j].y;
-          const dist = Math.max(0.5, Math.hypot(dx, dy));
-          const force = (k * k) / dist;
-          disp[i].x += (dx / dist) * force;
-          disp[i].y += (dy / dist) * force;
-          disp[j].x -= (dx / dist) * force;
-          disp[j].y -= (dy / dist) * force;
-        }
-      }
-      for (const [a, b] of links) {
-        const dx = points[a].x - points[b].x;
-        const dy = points[a].y - points[b].y;
-        const dist = Math.max(0.5, Math.hypot(dx, dy));
-        const force = (dist * dist) / k;
-        disp[a].x -= (dx / dist) * force;
-        disp[a].y -= (dy / dist) * force;
-        disp[b].x += (dx / dist) * force;
-        disp[b].y += (dy / dist) * force;
-      }
-      for (let i = 0; i < count; i += 1) {
-        // 弱向心：防止孤立分量漂到角落
-        disp[i].x += (width / 2 - points[i].x) * 0.02;
-        disp[i].y += (height / 2 - points[i].y) * 0.02;
-        const length = Math.max(0.5, Math.hypot(disp[i].x, disp[i].y));
-        const step = Math.min(length, temperature);
-        const pad = nodeRadius(nodes[i]) + 10;
-        points[i].x = clamp(points[i].x + (disp[i].x / length) * step, pad, width - pad);
-        points[i].y = clamp(points[i].y + (disp[i].y / length) * step, pad, height - pad);
-      }
-      temperature = Math.max(0.5, temperature * (1 - (step + 1) / iterations));
-    }
-
-    // 收尾取景：力导向会把节点推到夹取边界（节点少的图尤其明显），直接渲染会贴边、
-    // 居中标签还会出框——按「带标签余量的可用框」整体平移缩放（只缩不放），
-    // 相对结构不变，仍是确定性结果。
-    const padX = 100; // 标签最长 18 字、11px 居中挂节点下方，两侧各留半宽
-    const padY = 32; // 底部标签基线（y + r + 13）要留在画布内
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const point of points) {
-      minX = Math.min(minX, point.x);
-      maxX = Math.max(maxX, point.x);
-      minY = Math.min(minY, point.y);
-      maxY = Math.max(maxY, point.y);
-    }
-    const scale = Math.min(
-      1,
-      (width - 2 * padX) / Math.max(1, maxX - minX),
-      (height - 2 * padY) / Math.max(1, maxY - minY)
-    );
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-    for (const point of points) {
-      point.x = width / 2 + (point.x - centerX) * scale;
-      point.y = height / 2 + (point.y - centerY) * scale;
-    }
-  }
-
-  const layoutNodes: GraphLayoutNode[] = nodes.map((node, index) => ({
-    ...node,
-    x: round(points[index].x),
-    y: round(points[index].y),
-    r: nodeRadius(node),
-    label: truncateLabel(node.text || node.id, labelLimit),
-  }));
-
-  const layoutEdges: GraphLayoutEdge[] = links.map(([a, b]) => {
     const from = points[a];
     const to = points[b];
     const dx = to.x - from.x;
@@ -185,21 +222,17 @@ export function layoutGraph(
     const dist = Math.max(0.5, Math.hypot(dx, dy));
     const ux = dx / dist;
     const uy = dy / dist;
-    return {
+    layoutEdges.push({
       source: nodes[a].id,
       target: nodes[b].id,
       x1: round(from.x + ux * nodeRadius(nodes[a])),
       y1: round(from.y + uy * nodeRadius(nodes[a])),
       x2: round(to.x - ux * nodeRadius(nodes[b])),
       y2: round(to.y - uy * nodeRadius(nodes[b])),
-    };
-  });
+    });
+  }
 
-  return { width, height, nodes: layoutNodes, edges: layoutEdges };
-}
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(high, Math.max(low, value));
+  return { width, height, nodes: layoutNodes, edges: layoutEdges, rings };
 }
 
 function round(value: number): number {

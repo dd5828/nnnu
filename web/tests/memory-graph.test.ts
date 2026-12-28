@@ -65,8 +65,59 @@ describe("力导向布局", () => {
 
   it("单个节点居中", () => {
     const layout = layoutGraph([node("only", "l2")], []);
-    expect(layout.nodes[0].x).toBe(380);
-    expect(layout.nodes[0].y).toBe(220);
+    expect(layout.nodes[0].x).toBe(420);
+    expect(layout.nodes[0].y).toBe(280);
+  });
+
+  it("同心圆环：L3 在中心、L2 在中环、L1 在外环，标签带锚点", () => {
+    const layered = [
+      node("l3-1", "l3"),
+      node("l2-1", "l2"),
+      node("l2-2", "l2"),
+      node("l1-1", "l1"),
+      node("l1-2", "l1"),
+    ];
+    const layout = layoutGraph(layered, []);
+    const byId = new Map(layout.nodes.map((item) => [item.id, item]));
+    const center = byId.get("l3-1")!;
+    expect([center.x, center.y]).toEqual([420, 280]);
+    const radiusOf = (id: string) => {
+      const item = byId.get(id)!;
+      return Math.hypot(item.x - 420, item.y - 280);
+    };
+    const r2 = radiusOf("l2-1");
+    const r1 = radiusOf("l1-1");
+    expect(r2).toBeGreaterThan(0);
+    expect(r1).toBeGreaterThan(r2);
+    // 同层所有节点落在同一个圆上（半径保留一位小数，容许 0.2 误差）
+    expect(radiusOf("l2-2")).toBeCloseTo(r2, 0);
+    expect(radiusOf("l1-2")).toBeCloseTo(r1, 0);
+    expect(layout.rings.map((ring) => ring.layer)).toEqual(["l2", "l1"]);
+    for (const item of layout.nodes) {
+      expect(Number.isFinite(item.labelX)).toBe(true);
+      expect(Number.isFinite(item.labelY)).toBe(true);
+      expect(["start", "middle", "end"]).toContain(item.labelAnchor);
+    }
+  });
+
+  it("展开到 L1 时中环自动收小，给外环腾空间", () => {
+    const overview = layoutGraph(
+      [node("l3-1", "l3"), ...Array.from({ length: 10 }, (_, i) => node(`l2-${i}`, "l2"))],
+      []
+    );
+    const expanded = layoutGraph(
+      [
+        node("l3-1", "l3"),
+        ...Array.from({ length: 10 }, (_, i) => node(`l2-${i}`, "l2")),
+        node("l1-1", "l1"),
+      ],
+      []
+    );
+    const r2Of = (layout: ReturnType<typeof layoutGraph>) => {
+      const item = layout.nodes.find((n) => n.id === "l2-0")!;
+      return Math.hypot(item.x - 420, item.y - 280);
+    };
+    expect(r2Of(expanded)).toBeLessThan(r2Of(overview));
   });
 
   it("空图不炸", () => {

@@ -8,7 +8,7 @@
  */
 
 import { useState } from "react";
-import { Check, Loader2, Pencil, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, FileText, Loader2, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { confirmDialog } from "@/hooks/useConfirm";
 import { useI18n } from "@/hooks/useI18n";
 import { useDeleteMemoryEntry, usePatchMemoryEntry } from "@/hooks/useMemory";
@@ -88,17 +88,17 @@ export default function MemoryEntryList({ layer, doc }: Props) {
 
   if (doc.entries.length === 0) {
     return (
-      <p
-        data-testid="memory-empty"
-        className="rounded-xl border border-dashed border-border py-8 text-center text-sm text-muted"
-      >
-        {t("memory.emptyDoc")}
-      </p>
+      <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border/70 bg-background/30 px-4 py-10 text-center">
+        <FileText className="h-5 w-5 text-muted/70" />
+        <p data-testid="memory-empty" className="text-sm text-muted">
+          {t("memory.emptyDoc")}
+        </p>
+      </div>
     );
   }
 
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-2.5">
       {doc.entries.map((entry) => {
         const busy = entry.id !== null && busyId === entry.id;
         const editingThis = entry.id !== null && editing?.id === entry.id;
@@ -108,22 +108,22 @@ export default function MemoryEntryList({ layer, doc }: Props) {
             data-testid="memory-entry"
             data-id={entry.id ?? ""}
             data-layer={entry.layer}
-            className="rounded-xl border border-border bg-surface p-3"
+            className="group rounded-2xl border border-border/70 bg-background/30 p-4 transition-colors hover:border-border hover:bg-background/60"
           >
             {editingThis && editing ? (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <textarea
                   data-testid="memory-edit-input"
                   value={editing.draft}
                   onChange={(event) => setEditing({ id: editing.id, draft: event.target.value })}
                   rows={3}
-                  className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                  className="w-full resize-y rounded-xl border border-border bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-primary"
                 />
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setEditing(null)}
-                    className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs transition-colors hover:bg-accent"
                   >
                     <X className="size-3.5" />
                     {t("common.cancel")}
@@ -133,7 +133,7 @@ export default function MemoryEntryList({ layer, doc }: Props) {
                     data-testid="memory-edit-save"
                     disabled={busy || editing.draft.trim().length === 0}
                     onClick={() => void handleSave(entry)}
-                    className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs text-primary-foreground disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
                   >
                     {busy ? (
                       <Loader2 className="size-3.5 animate-spin" />
@@ -146,14 +146,16 @@ export default function MemoryEntryList({ layer, doc }: Props) {
               </div>
             ) : (
               <>
-                <p className="whitespace-pre-wrap break-words text-sm">{entry.text}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                  <span>{entry.date}</span>
-                  <span className="rounded bg-accent px-1.5 py-0.5">
+                <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed">
+                  {entry.text}
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                  <span className="tabular-nums">{entry.date}</span>
+                  <span className="rounded-full bg-accent/70 px-2 py-0.5">
                     {t(originLabelKey(entry.origin))}
                   </span>
                   {entry.edited && (
-                    <span className="rounded bg-accent px-1.5 py-0.5 text-primary">
+                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary">
                       {t("memory.badgeEdited")}
                     </span>
                   )}
@@ -161,7 +163,7 @@ export default function MemoryEntryList({ layer, doc }: Props) {
                     <span
                       data-testid="memory-stale"
                       title={t("memory.staleHint")}
-                      className="rounded border border-dashed border-danger px-1.5 py-0.5 text-danger"
+                      className="rounded-full border border-dashed border-danger px-2 py-0.5 text-danger"
                     >
                       {t("memory.badgeStale")}
                     </span>
@@ -169,7 +171,7 @@ export default function MemoryEntryList({ layer, doc }: Props) {
                   {entry.id === null && (
                     <span
                       title={t("memory.anonymousHint")}
-                      className="rounded bg-accent px-1.5 py-0.5"
+                      className="rounded-full bg-accent/70 px-2 py-0.5"
                     >
                       {t("memory.badgeAnonymous")}
                     </span>
@@ -183,14 +185,14 @@ export default function MemoryEntryList({ layer, doc }: Props) {
                   {busy ? (
                     <Loader2 className="size-3.5 animate-spin" />
                   ) : (
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
                       <button
                         type="button"
                         data-testid="memory-edit"
                         disabled={entry.id === null}
                         title={entry.id === null ? t("memory.anonymousHint") : t("memory.edit")}
                         onClick={() => entry.id && setEditing({ id: entry.id, draft: entry.text })}
-                        className="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+                        className="rounded-lg p-1.5 text-muted transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Pencil className="size-3.5" />
                       </button>
@@ -200,7 +202,7 @@ export default function MemoryEntryList({ layer, doc }: Props) {
                           data-testid="memory-release"
                           title={t("memory.releaseHint")}
                           onClick={() => void handleRelease(entry)}
-                          className="rounded p-1 hover:bg-accent"
+                          className="rounded-lg p-1.5 text-muted transition-colors hover:bg-accent hover:text-foreground"
                         >
                           <RotateCcw className="size-3.5" />
                         </button>
@@ -211,7 +213,7 @@ export default function MemoryEntryList({ layer, doc }: Props) {
                         disabled={entry.id === null}
                         title={entry.id === null ? t("memory.anonymousHint") : t("memory.delete")}
                         onClick={() => void handleDelete(entry)}
-                        className="rounded p-1 text-danger hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+                        className="rounded-lg p-1.5 text-danger transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -219,7 +221,7 @@ export default function MemoryEntryList({ layer, doc }: Props) {
                   )}
                 </div>
                 {rowError?.id === entry.id && (
-                  <p className="mt-1.5 text-xs text-danger">{rowError.message}</p>
+                  <p className="mt-2 text-xs text-danger">{rowError.message}</p>
                 )}
               </>
             )}

@@ -9,7 +9,7 @@
  */
 
 import { useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Network } from "lucide-react";
 import MemoryGraph from "@/components/memory/MemoryGraph";
 import SemanticGraph from "@/components/memory/SemanticGraph";
 import { useI18n } from "@/hooks/useI18n";
@@ -35,10 +35,13 @@ export default function GraphCard() {
   };
 
   return (
-    <section data-testid="memory-graph" className="rounded-xl border border-border bg-surface p-4">
+    <section data-testid="memory-graph" className="rounded-2xl border border-border bg-surface p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold">{t("memory.graphTitle")}</h2>
-        <div className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
+          <Network className="h-4 w-4 text-primary" />
+          {t("memory.graphTitle")}
+        </h2>
+        <div className="inline-flex items-center gap-0.5 rounded-xl bg-accent/50 p-1">
           {(["evidence", "semantic"] as const).map((value) => (
             <button
               key={value}
@@ -46,8 +49,10 @@ export default function GraphCard() {
               data-testid={`memory-graph-mode-${value}`}
               aria-pressed={mode === value}
               onClick={() => switchMode(value)}
-              className={`rounded px-2.5 py-1 text-xs ${
-                mode === value ? "bg-primary text-primary-foreground" : "text-muted hover:bg-accent"
+              className={`rounded-lg px-3 py-1 text-xs transition-colors ${
+                mode === value
+                  ? "bg-surface font-medium text-foreground shadow-sm"
+                  : "text-muted hover:text-foreground"
               }`}
             >
               {t(value === "evidence" ? "memory.graphModeEvidence" : "memory.graphModeSemantic")}
@@ -60,19 +65,21 @@ export default function GraphCard() {
             type="button"
             data-testid="graph-reset"
             onClick={() => setRootId(null)}
-            className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent"
+            className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs transition-colors hover:bg-accent"
           >
             <ArrowLeft className="size-3.5" />
             {t("memory.graphReset")}
           </button>
         )}
       </div>
-      <p className="mt-0.5 text-xs text-muted">
+      <p className="mt-1 text-xs text-muted">
         {mode === "evidence"
           ? rootId
             ? t("memory.graphExpandedHint")
             : t("memory.graphHint")
           : t("memory.semanticHint")}
+        {" · "}
+        {t("memory.graphRotateHint")}
       </p>
 
       {mode === "evidence" ? (

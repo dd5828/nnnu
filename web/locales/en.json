@@ -849,6 +849,8 @@
     "graphHint": "L3 profile → L2 facts → L1 events. Click any L3 node to expand down to raw events.",
     "graphExpandedHint": "Showing this node's evidence chain; click further nodes or reset to the overview.",
     "graphReset": "Back to overview",
+    "graphRotateHint": "Drag to rotate freely in 3D",
+    "graphResetRotation": "Reset rotation",
     "graphBroken": "Broken",
     "graphEmpty": "Nothing to draw yet — chat a few turns, or hit Consolidate now.",
     "graphModeEvidence": "Evidence",
