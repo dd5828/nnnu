@@ -114,14 +114,15 @@ export default function StarterSuggestions({
       const payload = await apiFetch<SuggestionPayload>("/api/v1/dashboard/suggestions/refresh", {
         method: "POST",
       });
-      setView(
-        payload.suggestions.length
-          ? { kind: "ready", items: payload.suggestions }
-          : { kind: "idle", note: "no-material" }
-      );
+      if (payload.suggestions.length) {
+        setView({ kind: "ready", items: payload.suggestions });
+        return;
+      }
+      // 空结果可能是这次没生成出来（旧推荐还在缓存里），不能据此显示「历史还不够」
+      setView((prev) => (prev.kind === "ready" ? prev : { kind: "idle" }));
     } catch {
       // 生成失败不弹错误条：按钮留着，用户还可以再点。
-      setView({ kind: "idle" });
+      setView((prev) => (prev.kind === "ready" ? prev : { kind: "idle" }));
     }
   }, []);
 

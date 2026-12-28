@@ -46,7 +46,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/skills", key: "nav.skills", icon: Sparkles, enabled: true },
   { href: "/partners", key: "nav.partners", icon: MessageSquare, enabled: true },
   { href: "/agents", key: "nav.agents", icon: Bot, enabled: true },
-  { href: "/playground", key: "nav.playground", icon: FlaskConical },
+  { href: "/playground", key: "nav.playground", icon: FlaskConical, enabled: true },
   { href: "/settings", key: "nav.settings", icon: Settings, enabled: true },
 ];
 

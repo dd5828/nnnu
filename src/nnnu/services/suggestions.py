@@ -14,7 +14,7 @@
   默认 20，范围 3–100）。本仓库没有上游那种知识库检索 trace 的 `query` 事件，
   所以只有快照这一路。
 
-生成：调用当前默认模型（temperature 0.8、max_tokens 500、超时 25 秒），要求只回
+生成：调用当前默认模型（temperature 0.8、max_tokens 1500、超时 25 秒），要求只回
 一个 3 元素的 JSON 数组 `{label, prompt}`；解析后按语言卡长度（zh 40/160、en 95/400）、
 去重，**凑不满 3 条就整批丢弃**（不显示半截、也不给通用兜底文案）。
 
@@ -58,6 +58,9 @@ _TTL_SECONDS = 6 * 3600
 # 同一用户两次后台素材探测的最小间隔：页面加载会连发，素材不会这么快变。
 _PROBE_INTERVAL_SECONDS = 60.0
 _LLM_TIMEOUT = 25.0
+# 三条中文建议的 JSON 通常 400+ 字、够 600–900 token：上游的 500 会把回复从半截截断
+# （JSON 解析失败 → 整批丢弃），中文场景必须留足余量。
+_LLM_MAX_TOKENS = 1500
 # 「最近在忙什么」的回看窗口：30 天且有去重与条数截断，窗口长意味着有深度而不是更长。
 _LOOKBACK_DAYS = 30
 # L3 给提示词的字符预算：它是对学习者最凝练的一手材料，但增长没有上限，必须有界。
@@ -570,7 +573,7 @@ async def _complete(system_prompt: str, user_prompt: str) -> str:
             ],
             model=model_config.model,
             temperature=0.8,  # 建议可以有些变化，它们不是事实
-            max_tokens=500,
+            max_tokens=_LLM_MAX_TOKENS,
         )
     )
     return response.text or ""
@@ -611,8 +614,11 @@ async def _generate(language: str, material: _Material) -> SuggestionSet:
     except Exception:
         logger.debug("起步建议：LLM 调用失败或超时", exc_info=True)
         return empty
+    sanitized = _sanitize(raw, language)
+    if not sanitized:
+        logger.warning("起步建议：模型回复未通过校验（%d 字符，可能被截断）", len(raw))
     return SuggestionSet(
-        suggestions=_sanitize(raw, language),
+        suggestions=sanitized,
         language=language,
         generated_at=now,
         fingerprint=fingerprint,

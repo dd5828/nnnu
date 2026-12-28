@@ -309,7 +309,7 @@ async def test_generate_builds_prompt_and_sanitizes():
     assert len(scripted.calls) == 1
     request = scripted.calls[0]
     assert request.temperature == 0.8
-    assert request.max_tokens == 500
+    assert request.max_tokens == suggestions._LLM_MAX_TOKENS
     system_prompt = request.messages[0]["content"]
     user_prompt = request.messages[1]["content"]
     assert "JSON 数组" in system_prompt
