@@ -9,6 +9,7 @@ import { useI18n } from "@/hooks/useI18n";
 import Composer from "./Composer";
 import MessageList from "./MessageList";
 import SessionList from "./SessionList";
+import StarterSuggestions from "./StarterSuggestions";
 
 export default function ChatWorkspace() {
   const { t } = useI18n();
@@ -17,8 +18,13 @@ export default function ChatWorkspace() {
   const socketStatus = useChatStore((s) => s.socketStatus);
   const sessionId = useChatStore((s) => s.sessionId);
   const sessions = useChatStore((s) => s.sessions);
+  const messages = useChatStore((s) => s.messages);
+  const active = useChatStore((s) => s.active);
+  const send = useChatStore((s) => s.send);
   const topError = useChatStore((s) => s.topError);
   const clearTopError = useChatStore((s) => s.clearTopError);
+  // 空会话（还没发第一句）才把三条推荐摆在输入框下面；点击后乐观消息一贴出就收起
+  const hasMessages = messages.length > 0 || active !== null;
 
   useEffect(() => {
     init();
@@ -78,6 +84,12 @@ export default function ChatWorkspace() {
         )}
         <MessageList />
         <Composer />
+        {!hasMessages && (
+          <StarterSuggestions
+            onPick={(prompt) => void send(prompt, [])}
+            disabled={active !== null}
+          />
+        )}
       </div>
     </div>
   );

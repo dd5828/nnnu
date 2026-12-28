@@ -20,6 +20,7 @@ from nnnu.api.routers import (
     cli_apps,
     co_writer,
     cost,
+    dashboard,
     external_libs,
     github_sources,
     health,
@@ -365,6 +366,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(settings.router)
+    app.include_router(dashboard.router)
     app.include_router(attachments.router)
     app.include_router(knowledge.router)
     app.include_router(github_sources.router)

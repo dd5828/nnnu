@@ -30,6 +30,11 @@ export default function SettingsPage() {
           description={t("settings.chatDesc")}
         />
         <SettingsForm
+          area="starters"
+          title={t("settings.startersTitle")}
+          description={t("settings.startersDesc")}
+        />
+        <SettingsForm
           area="memory"
           title={t("settings.memoryTitle")}
           description={t("settings.memoryDesc")}

@@ -23,6 +23,7 @@ import {
 import { useI18n } from "@/hooks/useI18n";
 import { useMounted } from "@/hooks/useMounted";
 import { useTheme } from "@/hooks/useTheme";
+import { useChatStore } from "@/hooks/useChat";
 import { THEMES } from "@/lib/theme";
 
 interface NavItem {
@@ -76,7 +77,18 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={onNavigate} // 窄屏：点导航项即收起抽屉（桌面端本来就没开）
+                onClick={(event) => {
+                  // 点名「首页」永远回到空态首页（会话列表里再点开某个会话）；
+                  // 已经停在 `/` 时路由不变，光靠 Link 不会重置视图
+                  if (item.href === "/") {
+                    const modifier =
+                      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+                    if (!modifier) {
+                      useChatStore.getState().goHome();
+                    }
+                  }
+                  onNavigate?.(); // 窄屏：点导航项即收起抽屉（桌面端本来就没开）
+                }}
                 className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-accent"
               >
                 <Icon className="size-4" />

@@ -34,6 +34,10 @@
     "untitled": "Untitled",
     "noSessions": "No sessions yet",
     "emptyHint": "Ask a question, paste a problem, or attach a document — answers come with citations from your knowledge base.",
+    "starterFinding": "Finding what to explore next…",
+    "starterReroll": "Suggest something else",
+    "starterSuggest": "Suggest what to explore next",
+    "starterNoMaterial": "Not enough history yet — have a conversation first.",
     "placeholder": "Ask anything… Enter to send, Shift+Enter for newline",
     "placeholderMastery": "Ask anything about this path, or just say \"continue\" — it checks you against the next objective",
     "send": "Send",
@@ -265,6 +269,10 @@
       "sandboxNetwork": "Allow sandbox network",
       "sandboxNetworkDesc": "Lets code_execution and exec reach the network (off by default). Code still has to request network itself per call; credentials and proxy variables never enter the sandbox."
     },
+    "starters": {
+      "traceCount": "Recent activities shown",
+      "traceCountDesc": "How many recent activity traces the model sees when generating home suggestions (3–100). More stays closer to recent work, but can drag old topics back in."
+    },
     "kb": {
       "chunkSize": "Chunk size (chars)",
       "chunkSizeDesc": "PDF is split by page, then merged up to this length within a page; too large blurs retrieval, too small cuts sentences",
@@ -313,6 +321,8 @@
     "modelsDesc": "LLM connection — a connectivity probe runs on Apply; failure keeps the current config.",
     "chatTitle": "Chat",
     "chatDesc": "Tool toggles — Apply takes effect immediately; the next turn mounts tools per these switches.",
+    "startersTitle": "Home suggestions",
+    "startersDesc": "The three “what to explore next” lines under the home composer, generated from long-term memory and recent activity. Tune how many activity traces it looks at here.",
     "memoryTitle": "Memory",
     "memoryDesc": "Thresholds and LLM budgets for the three-layer memory — apply to take effect from the next pass.",
     "kbTitle": "Knowledge base",

@@ -34,6 +34,10 @@
     "untitled": "未命名会话",
     "noSessions": "还没有会话",
     "emptyHint": "提问、贴题目或上传文档——回答会带上知识库的引用出处。",
+    "starterFinding": "正在找接下来值得探索的内容…",
+    "starterReroll": "换一批建议",
+    "starterSuggest": "推荐接下来学什么",
+    "starterNoMaterial": "历史还不够——先聊上几句吧。",
     "placeholder": "想问点什么… Enter 发送，Shift+Enter 换行",
     "placeholderMastery": "直接问这条路径的任意问题，或说一句「继续」——会照下一个目标检验你",
     "send": "发送",
@@ -265,6 +269,10 @@
       "sandboxNetwork": "沙箱允许联网",
       "sandboxNetworkDesc": "开启后 code_execution 与 exec 才能访问网络（默认关闭）。调用代码仍然要自己请求联网；凭据和代理变量依旧不进沙箱。"
     },
+    "starters": {
+      "traceCount": "参考活动条数",
+      "traceCountDesc": "生成首页推荐时给模型看最近多少条活动痕迹（3–100）。条数越多越贴合近况，也越容易把很久以前的话题带进来。"
+    },
     "kb": {
       "chunkSize": "切块长度（字数）",
       "chunkSizeDesc": "PDF 按页切、页内合并到这个长度；太大检索会变糊，太小会切断句子",
@@ -313,6 +321,8 @@
     "modelsDesc": "LLM 接入——应用前会先探测连通性，失败保留原配置。",
     "chatTitle": "对话",
     "chatDesc": "工具开关——改完点「应用」立即生效，下一回合就按新开关挂载。",
+    "startersTitle": "首页推荐",
+    "startersDesc": "首页输入框下面那三条「接下来学什么」：从长期记忆和最近活动里让模型现挑。改这里调它参考多少条活动痕迹。",
     "memoryTitle": "记忆",
     "memoryDesc": "三层记忆的整合阈值与 LLM 预算——改完点「应用」，下一轮整合生效。",
     "kbTitle": "知识库",

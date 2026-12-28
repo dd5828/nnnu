@@ -2,7 +2,8 @@
 
 P0 最小集三区（appearance/network/system）；P2 加 models（§7.19 模型卡片）；
 P4 补 models 区的 embedding 三件套与 kb 区（切块/批量/解析引擎）；P8 加 memory 区
-（三层记忆的阈值/预算/体量，§7.10）；P11 加 skills 区（技能市场远程目录 URL，§7.16）。
+（三层记忆的阈值/预算/体量，§7.10）；P11 加 skills 区（技能市场远程目录 URL，§7.16）；
+首页推荐加 starters 区（生成推荐时给模型看多少条最近活动，对齐上游 §7.21）。
 每字段带类型、默认值、生效方式（instant|restart|reindex）与 i18n 键——表单自动
 渲染直接消费本表。secret 类型不进设置 JSON（§5 配置铁律：密钥只进
 user-secrets 目录），明文只在草稿提交时经服务层转运一次。
@@ -78,6 +79,21 @@ SPECS: dict[str, AreaSpec] = {
                 False,
                 "settings.chat.sandboxNetwork",
                 description_key="settings.chat.sandboxNetworkDesc",
+            ),
+        ),
+    ),
+    # 首页起步建议（对齐上游 starters 区）：生成推荐时给模型看多少条最近活动痕迹
+    "starters": AreaSpec(
+        "starters",
+        (
+            SettingField(
+                "trace_count",
+                "int",
+                20,
+                "settings.starters.traceCount",
+                description_key="settings.starters.traceCountDesc",
+                min_value=3,
+                max_value=100,
             ),
         ),
     ),

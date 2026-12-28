@@ -399,6 +399,8 @@ const child = spawn(PYTHON, ["-m", "nnnu.api.run_server"], {
     NNNU_EMBEDDING_MOCK: "scripted",
     // 假渲染器：math_animator 场景要跑通六阶段流水线，但不装 manim/ffmpeg（P7 遗留）
     NNNU_MANIM_MOCK: "1",
+    // 首页推荐（§7.21）：后台生成会偷吃 scripted 步骤，E2E 一律关掉；接口仍照常返回空集
+    NNNU_SUGGESTIONS_DISABLED: "1",
     // 子代理（§7.12，见 1h 步）：允许连接里自定义启动命令（假 CLI 靠它）、
     // 历史导入的扫描根指向夹具目录（默认根是 ~/.claude/projects，夹具要排在它前面）、
     // 树杀验证的子进程 pid 文件

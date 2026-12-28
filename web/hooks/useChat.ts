@@ -174,6 +174,7 @@ interface ChatState {
   newSession: () => Promise<void>;
   selectSession: (id: string) => Promise<void>;
   attachSession: (id: string) => void;
+  goHome: () => void;
   setKbIds: (ids: string[]) => void;
   setModelRef: (ref: string | null) => void;
   setAgentConnection: (id: string | null) => void;
@@ -355,6 +356,10 @@ function bindSocket(
     const turn = state.active;
     switch (env.type) {
       case "turn_start":
+        // 已经离开这条会话（回首页/切到别的会话）后才飘来的开始帧不能把视图拽回去
+        if (env.session_id && env.session_id !== state.sessionId) {
+          break;
+        }
         set(() => ({
           sessionId: env.session_id ?? state.sessionId,
           active: emptyTurn(env.turn_id, env.session_id, (payload.model as string | null) ?? null),
@@ -523,7 +528,7 @@ function bindSocket(
           // 服务端拒了请求（error 帧不带 turn_id，如 regenerate 被回合互斥挡下）：
           // 本地可能已经先动过消息（乐观删除），拉一次服务器状态把视图对齐回来
           const sid = env.session_id ?? state.sessionId;
-          if (sid) {
+          if (sid && sid === state.sessionId) {
             void refreshMessages(set, sid);
           }
         }
@@ -532,7 +537,10 @@ function bindSocket(
       case "stopped":
         set(() => ({ active: null }));
         if (env.session_id) {
-          void refreshMessages(set, env.session_id);
+          // 旧会话的收尾帧不往当前视图（可能已是空态首页或别的会话）里灌消息
+          if (env.session_id === get().sessionId) {
+            void refreshMessages(set, env.session_id);
+          }
           void refreshSessions(set);
         }
         break;
@@ -680,6 +688,22 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     // 回合刚起：用户那条消息已经落库了（编排器先落消息再流式），先取回来，
     // 免得讲解在流、用户看不到自己发的那句
     void refreshMessages(set, id);
+  },
+
+  goHome: () => {
+    // 回到空态首页（顶部「首页」入口 / 站内再回 `/`）：只是离开当前会话视图，
+    // 不删数据；清掉「上次停留的会话」，让首页显示欢迎与推荐而不是旧会话。
+    socket.setSession(null);
+    writeLastSession(null);
+    set(() => ({
+      sessionId: null,
+      messages: [],
+      active: null,
+      topError: null,
+      kbIds: [],
+      modelRef: null,
+      agentConnection: null,
+    }));
   },
 
   setKbIds: (ids: string[]) => set(() => ({ kbIds: ids })),
