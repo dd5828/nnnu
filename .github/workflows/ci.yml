@@ -1,5 +1,4 @@
-# §12.3：lint + 后端测试 + 前端测试 + 构建 + E2E，最小流水线。
-# Docker 镜像构建 smoke 在 P15 Dockerfile 交付后补充（§13）。
+# §12.3：lint + 后端测试 + 前端测试 + 构建 + E2E + Docker 镜像 smoke（§13，P15 补上）。
 name: CI
 
 on:
@@ -36,6 +35,16 @@ jobs:
         run: |
           npx eslint .
           npx tsc --noEmit
+        working-directory: web
+      # §11.7 依赖安全：审计只作提示，不阻塞合并（结果看 job 日志/注解）
+      - name: pip-audit (advisory)
+        continue-on-error: true
+        run: |
+          pip install pip-audit
+          pip-audit
+      - name: npm audit (advisory)
+        continue-on-error: true
+        run: npm audit --audit-level=high
         working-directory: web
 
   test-backend:
@@ -128,3 +137,26 @@ jobs:
             web/e2e.log
           retention-days: 7
           if-no-files-found: ignore
+
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t nnnu:ci .
+      - name: Smoke test container
+        run: |
+          docker run -d --name nnnu-ci -p 3782:3782 nnnu:ci
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3782/api/v1/health >/dev/null 2>&1; then ok=1; break; fi
+            sleep 2
+          done
+          docker logs nnnu-ci
+          test "$ok" = "1"
+          curl -fsS http://127.0.0.1:3782/api/v1/health
+          curl -fsS http://127.0.0.1:3782/ | grep -qi nnnu
+      - name: Stop container
+        if: always()
+        run: docker rm -f nnnu-ci || true

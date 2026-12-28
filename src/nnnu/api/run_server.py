@@ -9,6 +9,7 @@
 """
 
 import asyncio
+import os
 import sys
 
 if sys.platform == "win32":
@@ -17,7 +18,10 @@ if sys.platform == "win32":
 
 
 def _backend_port() -> int:
-    """从 network 设置读取端口；设置服务不可用时回退默认 8001。"""
+    """后端端口：容器固定端口走 NNNU_BACKEND_PORT，否则读 network 设置，缺省 8001。"""
+    override = os.environ.get("NNNU_BACKEND_PORT", "").strip()
+    if override.isdigit():
+        return int(override)
     try:
         from nnnu.services.settings.service import get_settings_service
 
@@ -25,6 +29,11 @@ def _backend_port() -> int:
         return int(values.get("backend_port", 8001))
     except Exception:
         return 8001
+
+
+def _bind_host() -> str:
+    """监听地址：NNNU_HOST 可覆盖（容器里设 127.0.0.1，只给同容器前端反代用）。"""
+    return os.environ.get("NNNU_HOST", "").strip() or "0.0.0.0"
 
 
 def main() -> None:
@@ -36,7 +45,7 @@ def main() -> None:
     bootstrap.configure_logging()
     uvicorn.run(
         "nnnu.api.main:app",
-        host="0.0.0.0",
+        host=_bind_host(),
         port=_backend_port(),
         access_log=False,
     )

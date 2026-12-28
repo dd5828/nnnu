@@ -1,0 +1,37 @@
+# nnnu 单容器部署（§13）：docker compose up -d --build
+# 数据（会话/知识库/记忆/密钥）全部落在具名卷 nnnu-data（容器内 /app/data），重启不丢。
+services:
+  nnnu:
+    build:
+      context: .
+      args:
+        # 需要本地 ONNX 嵌入等重依赖时改成 rag（需要图谱引擎见 CONTAINERIZATION.md）
+        NNNU_EXTRAS: ""
+    image: nnnu:local
+    container_name: nnnu
+    ports:
+      # 宿主机端口可改左边（如 "8080:3782"）；改完记得同步设置页 network.frontendPort /
+      # corsOrigins 并在容器重启后生效（WS 同源校验会用到它）
+      - "3782:3782"
+    environment:
+      # 大模型密钥也可以走 .env / compose env 文件；设置页里配的密钥只落 user-secrets
+      # DEEPSEEK_API_KEY: ""
+      NNNU_FRONTEND_PORT: "3782"
+    volumes:
+      - nnnu-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3782/api/v1/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  nnnu-data:
