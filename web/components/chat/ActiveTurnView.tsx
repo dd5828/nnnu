@@ -10,6 +10,7 @@ import CitationsPanel from "./CitationsPanel";
 import CostBadge from "./CostBadge";
 import Markdown, { useThrottledText } from "./Markdown";
 import MasteryResultCard, { isGradedMasteryCall } from "./MasteryResultCard";
+import { isHiddenToolCard } from "@/lib/tool-cards";
 import StageBar from "./StageBar";
 import ThinkingBlock from "./ThinkingBlock";
 import ToolCallCard from "./ToolCallCard";
@@ -114,7 +115,7 @@ export default function ActiveTurnView() {
       {running && <StageBar capability={capability} stages={turn.stages} />}
       {renderedThinking && <ThinkingBlock text={renderedThinking} streaming={running} />}
       {renderedContent && (
-        <div className="max-w-full">
+        <div data-testid="active-content" className="max-w-full">
           <Markdown text={renderedContent} />
         </div>
       )}
@@ -125,10 +126,10 @@ export default function ActiveTurnView() {
         </div>
       )}
       {Object.values(turn.toolCalls).map((call) =>
-        // 判过分的答题调用摊成结果卡（与历史消息同一条规则）；其余走通用折叠卡
+        // 判过分的答题调用摊成结果卡；掌握路径内部工具/ask_user 通用卡隐藏，避免讲解后面一长排
         isGradedMasteryCall(call) ? (
           <MasteryResultCard key={call.call_id} call={call} />
-        ) : (
+        ) : isHiddenToolCard(call) ? null : (
           <ToolCallCard key={call.call_id} call={call} />
         )
       )}

@@ -18,7 +18,12 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useChatStore } from "@/hooks/useChat";
-import { TURN_TOP_GAP_PX, tailSpacerHeight } from "@/lib/chat-scroll";
+import {
+  TURN_TOP_GAP_PX,
+  revealDelta,
+  scrollTopForContentEnd,
+  tailSpacerHeight,
+} from "@/lib/chat-scroll";
 import { EMPTY_REFS } from "@/lib/refs";
 import { FLASH_MS, buildQuestionEntries, jumpTargetTop } from "@/lib/chat-rail";
 import ActiveTurnView from "./ActiveTurnView";
@@ -206,7 +211,8 @@ export default function MessageList() {
     }
   }, [turnId, scrollToTurnTop]);
 
-  // ask_user 的卡：整张都露着就不动（别抢用户正在看的滚动位置），没露全拉到顶
+  // ask_user 的卡：整张都露着就不动（别抢用户正在看的滚动位置）；没露全就只滚最小距离，
+  // 别像以前那样把卡片顶到视口最上面——紧挨在它上方的知识点讲解会被整段顶出屏幕
   useEffect(() => {
     if (!askId) {
       return;
@@ -222,8 +228,33 @@ export default function MessageList() {
     if (rect.top >= box.top && rect.bottom <= box.bottom) {
       return;
     }
-    card.scrollIntoView({ block: "start" });
+    const delta = revealDelta(rect, box);
+    if (delta !== 0) {
+      container.scrollTo({ top: Math.max(0, container.scrollTop + delta), behavior: "auto" });
+    }
   }, [askId]);
+
+  // 答完题（ask_user 卡消失且回合还在继续）：新讲解会追加到正文尾部，而正文在 DOM 里位于
+  // 题目/结果卡上方；用户刚点完答案、视图停在题目区，不滚过去就得自己往上翻。把正文尾部落到
+  // 视口上方留白处，新讲解就在眼前往下长。
+  const prevAskIdRef = useRef("");
+  useEffect(() => {
+    const prevAskId = prevAskIdRef.current;
+    prevAskIdRef.current = askId;
+    if (!prevAskId || askId || !hasActive) {
+      return;
+    }
+    const container = containerRef.current;
+    const content = container?.querySelector<HTMLElement>('[data-testid="active-content"]');
+    if (!container || !content) {
+      return;
+    }
+    const box = container.getBoundingClientRect();
+    const rect = content.getBoundingClientRect();
+    const top = scrollTopForContentEnd(container.scrollTop, rect.bottom - box.top);
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
+  }, [askId, hasActive]);
 
   if (showEmpty) {
     return <EmptyState />;

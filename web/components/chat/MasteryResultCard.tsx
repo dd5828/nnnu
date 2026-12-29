@@ -13,7 +13,8 @@
  * testid 一律 `m-*` 前缀，跟题库页的 `q-*` 分开——两处选择器长得像会互相撞。
  */
 
-import { Check, Sparkles, X } from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronDown, Sparkles, X } from "lucide-react";
 import { useI18n } from "@/hooks/useI18n";
 import type { UiToolCall } from "@/hooks/useChat";
 import { masteryPercent } from "@/lib/learning";
@@ -71,12 +72,21 @@ function optionLabel(index: number): string {
   return String.fromCharCode(65 + index);
 }
 
-function GradingChip({ card, assess }: { card: ResultCard; assess: boolean }) {
+function GradingChip({
+  card,
+  assess,
+  testId = "m-quiz-result",
+}: {
+  card: ResultCard;
+  assess: boolean;
+  /** 摘要行复用同一徽标时传 null（正文里保留 m-quiz-result，避免同一卡里出现两个同名节点） */
+  testId?: string | null;
+}) {
   const { t } = useI18n();
   const grading = card.grading;
   if (!grading) {
     return (
-      <span data-testid="m-quiz-result" data-correct="" className="text-[11px] text-muted">
+      <span data-testid={testId ?? undefined} data-correct="" className="text-[11px] text-muted">
         {t(card.answered === false ? "chat.quizNotAnswered" : "chat.quizSkipped")}
       </span>
     );
@@ -91,7 +101,7 @@ function GradingChip({ card, assess }: { card: ResultCard; assess: boolean }) {
       : t("questions.wrong");
   return (
     <span
-      data-testid="m-quiz-result"
+      data-testid={testId ?? undefined}
       data-correct={correct ? "true" : "false"}
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${
         correct ? "bg-primary/10 text-primary" : "bg-danger/10 text-danger"
@@ -249,29 +259,53 @@ export default function MasteryResultCard({ call }: { call: UiToolCall }) {
   const detail = (call.detail ?? {}) as ResultDetail;
   const cards = detail.cards ?? [];
   const assess = detail.action === "assess";
+  // 答完默认收起：只留一行「结果 + 掌握度」摘要，点开才看题干、选项、解析与参考答案；
+  // 每个回合答完题后不再在讲解下面摊一长排题目信息。
+  const [open, setOpen] = useState(false);
+  const first = cards[0];
+  const shownMastery = detail.mastery ?? first?.mastery;
   return (
     <div
       data-testid="m-card"
       data-action={detail.action ?? ""}
       className="mb-2 w-full overflow-hidden rounded-lg border border-border/70 bg-surface text-sm"
     >
-      <div className="flex items-center gap-2 px-3 py-1.5">
+      <button
+        type="button"
+        data-testid="m-card-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full flex-wrap items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-accent/30"
+      >
+        <ChevronDown
+          className={`h-3 w-3 shrink-0 text-muted transition-transform ${open ? "" : "-rotate-90"}`}
+        />
         <span className="text-xs font-medium text-muted">
           {t(assess ? "chat.assessResult" : "chat.quizResult")}
         </span>
+        {first && <GradingChip card={first} assess={assess} testId={null} />}
+        {shownMastery !== undefined && (
+          <span className="text-[11px] text-muted">
+            {t("learning.masteryLine", { n: String(masteryPercent(shownMastery)) })}
+          </span>
+        )}
         {detail.replayed && <span className="text-[11px] text-muted">{t("chat.quizReplay")}</span>}
-      </div>
-      {cards.map((card, index) => (
-        <CardBlock
-          key={card.question?.id || `card-${index}`}
-          card={card}
-          assess={assess}
-          mastery={detail.mastery}
-          gate={detail.gate}
-          gateKind={detail.gate_kind}
-          cleared={detail.cleared}
-        />
-      ))}
+      </button>
+      {open && (
+        <div data-testid="m-card-body">
+          {cards.map((card, index) => (
+            <CardBlock
+              key={card.question?.id || `card-${index}`}
+              card={card}
+              assess={assess}
+              mastery={detail.mastery}
+              gate={detail.gate}
+              gateKind={detail.gate_kind}
+              cleared={detail.cleared}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

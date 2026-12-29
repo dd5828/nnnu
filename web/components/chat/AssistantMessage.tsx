@@ -16,6 +16,7 @@ import CitationsPanel from "./CitationsPanel";
 import CostBadge from "./CostBadge";
 import Markdown from "./Markdown";
 import MasteryResultCard, { isGradedMasteryCall } from "./MasteryResultCard";
+import { isHiddenToolCard } from "@/lib/tool-cards";
 import SaveToNotebook from "./SaveToNotebook";
 import ThinkingBlock from "./ThinkingBlock";
 import ToolCallCard from "./ToolCallCard";
@@ -40,10 +41,10 @@ function AssistantMessage({ message }: { message: UiMessage }) {
         </div>
       )}
       {message.tool_calls.map((call) =>
-        // 判过分的答题调用摊成结果卡；其余（含失败的）走通用折叠卡
+        // 判过分的答题调用摊成结果卡；掌握路径内部工具/ask_user 通用卡隐藏，其余（含失败的）照常
         isGradedMasteryCall(call) ? (
           <MasteryResultCard key={call.call_id} call={call} />
-        ) : (
+        ) : isHiddenToolCard(call) ? null : (
           <ToolCallCard key={call.call_id} call={call} />
         )
       )}

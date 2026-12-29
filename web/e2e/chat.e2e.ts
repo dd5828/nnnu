@@ -45,8 +45,13 @@ test("① 流式一问一答：思考块与正文分离、KaTeX、成本摘要�
       return gap === null ? 999 : Math.abs(gap - 8);
     })
     .toBeLessThanOrEqual(2);
-  // 思考块可见（脚本 delay 1500ms，流式窗口内或终局后都算）
+  // 思考块标题可见（脚本 delay 1500ms，流式窗口内或终局后都算）；默认收起，点开才显示内容
   await expect(page.getByText("思考", { exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId("thinking-content")).toHaveCount(0);
+  await page.getByTestId("thinking-toggle").first().click();
+  await expect(page.getByTestId("thinking-content")).toContainText("先梳理核心概念");
+  await page.getByTestId("thinking-toggle").first().click();
+  await expect(page.getByTestId("thinking-content")).toHaveCount(0);
   // 回合结束：成本徽标出现
   await expect(page.getByText(/成本/).first()).toBeVisible({ timeout: 15000 });
   // 正文完整渲染 + KaTeX 公式
@@ -373,11 +378,23 @@ test("⑭ 学习路径：聊天建路径 → 看板下一目标 → 聊天里刷
   const results = page.getByTestId("m-card");
   await expect(results).toHaveCount(2);
   await expect(results.first()).toHaveAttribute("data-action", "grade");
+  // 掌握路径内部工具卡不摊出来（不再在讲解后面排一长排 mastery_status/quiz/ask_user）
+  await expect(page.locator('[data-testid="tool-card"][data-name="mastery_status"]')).toHaveCount(
+    0
+  );
+  await expect(page.locator('[data-testid="tool-card"][data-name="mastery_quiz"]')).toHaveCount(0);
+  // 答完题结果卡默认收起：只有一行结果摘要，点开才看题目/解析/掌握度
+  await expect(results.first().getByTestId("m-card-body")).toHaveCount(0);
+  await expect(results.first().getByTestId("m-quiz-stem")).toHaveCount(0);
+  await results.first().getByTestId("m-card-toggle").click();
   await expect(results.first().getByTestId("m-quiz-result")).toHaveAttribute(
     "data-correct",
     "true"
   );
   await expect(results.first().getByTestId("m-quiz-mastery")).toHaveAttribute("data-value", "50");
+  await expect(results.first().getByTestId("m-quiz-stem")).toContainText("向量和练习");
+  await expect(results.first().getByTestId("m-quiz-options")).toBeVisible();
+  await results.nth(1).getByTestId("m-card-toggle").click();
   await expect(results.nth(1).getByTestId("m-quiz-mastery")).toHaveAttribute("data-value", "80");
   await expect(results.nth(1).getByTestId("m-quiz-mastery")).toHaveAttribute(
     "data-cleared",
