@@ -1744,6 +1744,46 @@ export interface PartnerWeixinStatusResponse {
   status: PartnerWeixinStatus;
 }
 
+/** 学情分析：跨路径总览（节点进度与看板 PathStats 同口径）。 */
+export interface AnalyticsOverview {
+  paths: number;
+  total_nodes: number;
+  mastered: number; // 已过门
+  learning: number; // 碰过但没过门
+  not_started: number;
+  due_reviews: number; // 已过门且到期（含逾期）
+  total_attempts: number;
+  correct_attempts: number; // score >= CORRECT_AT
+  accuracy: number; // 0–1；没有作答记 0
+  active_days: number; // 近 14 天里有作答的天数
+}
+
+/** 学情分析：一条路径的进度汇总。 */
+export interface AnalyticsPathProgress {
+  path_id: string;
+  title: string;
+  mode: string; // learn / consolidate
+  total: number;
+  mastered: number;
+  learning: number;
+  not_started: number;
+  due: number;
+  weak: number; // 作答过但没过门的节点数
+  progress: number; // 0–1：已过门节点 / 总节点
+}
+
+/** 学情分析：按知识点 / 题型 / 难度聚合的一行（mastery 是题级 0–1）。 */
+export interface AnalyticsDimensionStat {
+  key: string;
+  questions: number;
+  attempted: number; // 作答过的题数
+  attempts: number; // 作答次数
+  correct: number; // 答对次数
+  accuracy: number; // 0–1，按作答次数
+  mastery: number; // 0–1，已作答题目的平均题级掌握度
+  wrong_questions: number; // 错过的题数（wrong_count > 0）
+}
+
 /** 学情分析：跨路径薄弱点排行的一条（GET /api/v1/analytics/learning）。 */
 export interface AnalyticsWeakPoint {
   rank: number;
@@ -1787,6 +1827,11 @@ export interface AnalyticsDiagnosis {
 export interface LearningAnalyticsReport {
   generated_at: number;
   has_data: boolean;
+  overview: AnalyticsOverview;
+  paths: AnalyticsPathProgress[];
+  knowledge_points: AnalyticsDimensionStat[];
+  question_types: AnalyticsDimensionStat[];
+  difficulties: AnalyticsDimensionStat[];
   weak_points: AnalyticsWeakPoint[];
   error_causes: AnalyticsErrorCauses;
   diagnosis: AnalyticsDiagnosis | null;

@@ -1,4 +1,4 @@
-"""学情分析 API：跨路径薄弱点排行 + 错因分布 + AI 诊断总结。
+"""学情分析 API：总览 + 路径进度 + 知识点/题型/难度维度 + 薄弱点排行 + 错因分布 + AI 诊断。
 
 - GET  `/api/v1/analytics/learning`：确定性统计（零 LLM）+ 已缓存诊断（过期标 stale）；
 - POST `/api/v1/analytics/learning/diagnosis`：按当前统计现生成诊断并落缓存。
