@@ -21,6 +21,7 @@ from typing import Any, AsyncIterator
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
+from nnnu.capabilities.chat.personas import CUSTOM_PERSONA, is_valid_persona
 from nnnu.core.context import (
     AgentSessionRef,
     Attachment,
@@ -81,6 +82,9 @@ class TurnRequest(BaseModel):
     model: str | None = None
     #: 子代理连接（§7.12 粘性）：null = 取消选择（回到「只有一条连接就自动选」）
     agent_connection: str | None = None
+    #: 问答风格（§7.1 粘性）：预设 id / custom / null（清除，回到无预设的默认助手）
+    persona: str | None = None
+    persona_description: str | None = None
     # 运行时内部标志：regenerate 复用原 user 消息，不重复落库（§6.8）
     persist_user_message: bool = True
 
@@ -115,6 +119,11 @@ class TurnRequest(BaseModel):
     def _validate_attachments(self) -> "TurnRequest":
         if len(self.attachments) > MAX_ATTACHMENTS_PER_TURN:
             raise ValueError(f"单回合附件数量超过上限（{MAX_ATTACHMENTS_PER_TURN} 个）")
+        if "persona" in self.model_fields_set and self.persona is not None:
+            if not is_valid_persona(self.persona):
+                raise ValueError(f"未知 persona: {self.persona}")
+            if self.persona == CUSTOM_PERSONA and not (self.persona_description or "").strip():
+                raise ValueError("自定义 persona 需要 persona_description")
         return self
 
 
@@ -419,6 +428,27 @@ class TurnRuntimeManager:
         else:
             request.capability = session.capability
 
+    async def _apply_persona_selection(self, request: TurnRequest, session) -> None:
+        """问答风格（§7.1 粘性）：显式带 persona 的请求全量替换并落库（null = 清除，回到
+        无预设的默认助手）；没带的（regenerate、cron、伴侣入站、老客户端）沿用会话里存的。
+        预设忽略描述、custom 用描述；合法性已在 TurnRequest 校验层拒绝。"""
+        if "persona" in request.model_fields_set:
+            persona = (request.persona or "").strip() or None
+            description = (
+                (request.persona_description or "").strip() or None
+                if persona == CUSTOM_PERSONA
+                else None
+            )
+            try:
+                await self._sessions.set_persona(session.id, persona, description)
+            except Exception:
+                logger.warning("问答风格持久化失败 session=%s", session.id, exc_info=True)
+            request.persona = persona
+            request.persona_description = description
+        else:
+            request.persona = session.persona
+            request.persona_description = session.persona_description
+
     async def _run_turn(self, execution: _TurnExecution) -> None:
         """回合主流程：上下文 → 编排器 → 持久化 → 收尾（单出口收尾，防重复落库）。"""
         request = execution.request
@@ -439,6 +469,7 @@ class TurnRuntimeManager:
                 await self._apply_kb_selection(request, session)
                 await self._apply_model_selection(request, session)
                 await self._apply_capability_selection(request, session)
+                await self._apply_persona_selection(request, session)
                 await self._apply_agent_selection(request, session)
                 # session 解析后重入日志上下文：后续日志带真实 session_id
                 with turn_log_context(execution.turn_id, session.id):

@@ -23,6 +23,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from nnnu.capabilities.chat.personas import DEFAULT_PERSONA
 from nnnu.services.learning.models import PathDetail
 from nnnu.services.learning.service import LearningError, LearningService
 
@@ -250,6 +251,8 @@ async def start_session(path_id: str, body: SessionBody, http_request: Request):
         session = await runtime._sessions.ensure_session(
             None, capability=CAPABILITY, language=language
         )
+        # 学习路径新会话默认「实践导师」风格：每个知识点讲完联系真实应用举例
+        await runtime._sessions.set_persona(session.id, DEFAULT_PERSONA, None)
         await service.bind_session(path_id, session.id)
     # 会话标题 = 路径标题（首条用户消息的自动标题只在标题为空时生效，这里先占住）
     if session.title != detail.path.title:

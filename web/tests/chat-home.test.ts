@@ -39,6 +39,8 @@ describe("回到首页", () => {
       kbIds: ["kb1"],
       modelRef: "deepseek:deepseek-chat",
       agentConnection: "ag-1",
+      persona: "teacher",
+      personaDescription: null,
     });
     useChatStore.getState().goHome();
     const state = useChatStore.getState();
@@ -49,5 +51,8 @@ describe("回到首页", () => {
     expect(state.kbIds).toEqual([]);
     expect(state.modelRef).toBeNull();
     expect(state.agentConnection).toBeNull();
+    // 问答风格和「能力」一样是输入区的一档模式：回首页不重置用户选好的风格
+    expect(state.persona).toBe("teacher");
+    useChatStore.setState({ persona: null });
   });
 });

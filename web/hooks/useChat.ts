@@ -25,6 +25,7 @@ import {
   type VisualizeRenderType,
 } from "@/lib/capabilities";
 import { ChatSocket, type SocketStatus } from "@/lib/ws";
+import { CUSTOM_PERSONA, DEFAULT_PERSONA, normalizePersona } from "@/lib/personas";
 import type {
   AskUserOption,
   CitationSource,
@@ -155,6 +156,9 @@ interface ChatState {
   modelRef: string | null;
   /** 会话级能力选择（§6.4 粘性）：见 lib/capabilities 的能力清单，随每条消息下发并落库 */
   capability: string;
+  /** 会话级问答风格（§7.1 粘性）：预设 id / custom / null=默认；随每条消息下发并落库 */
+  persona: string | null;
+  personaDescription: string | null;
   /** 深度研究档位与产出模式（§7.6）：只在 capability=deep_research 时用得上，
    *  同样随每条消息的 config 下发（服务端按它拆子问题、选成稿提示词） */
   researchDepth: ResearchDepth;
@@ -179,6 +183,7 @@ interface ChatState {
   setModelRef: (ref: string | null) => void;
   setAgentConnection: (id: string | null) => void;
   setCapability: (value: string) => void;
+  setPersona: (persona: string | null, description?: string | null) => void;
   setResearchDepth: (value: ResearchDepth) => void;
   setResearchMode: (value: ResearchMode) => void;
   setVisualizeRenderType: (value: VisualizeRenderType) => void;
@@ -297,9 +302,10 @@ interface RawMessage {
   metadata?: unknown;
 }
 
-/** hydrateKb/hydrateModel/hydrateCapability/hydrateAgent：切会话时顺带水合库、模型、
- * 能力与子代理连接选择；回合结束的重取不带——用户可能刚改过选择，服务器那边还是本回合
- * 发过去的旧值，回灌会把用户的改动抹掉（能力尤其：mid-turn 改不了，但下一回合前改得动）。 */
+/** hydrateKb/hydrateModel/hydrateCapability/hydrateAgent/hydratePersona：切会话时顺带水合库、
+ * 模型、能力、子代理连接与问答风格选择；回合结束的重取不带——用户可能刚改过选择，服务器
+ * 那边还是本回合发过去的旧值，回灌会把用户的改动抹掉（能力尤其：mid-turn 改不了，但下
+ * 一回合前改得动）。 */
 async function refreshMessages(
   set: (fn: (s: ChatState) => Partial<ChatState>) => void,
   sessionId: string,
@@ -308,11 +314,13 @@ async function refreshMessages(
     hydrateModel = false,
     hydrateCapability = false,
     hydrateAgent = false,
+    hydratePersona = false,
   }: {
     hydrateKb?: boolean;
     hydrateModel?: boolean;
     hydrateCapability?: boolean;
     hydrateAgent?: boolean;
+    hydratePersona?: boolean;
   } = {}
 ): Promise<void> {
   try {
@@ -322,6 +330,8 @@ async function refreshMessages(
       model?: string | null;
       capability?: string;
       agent_connection?: string | null;
+      persona?: string | null;
+      persona_description?: string | null;
     }>(`/api/v1/sessions/${sessionId}`);
     set((s) => ({
       // 按 id 复用没变的旧消息对象：终局重取时 memo 过的历史消息原地不动，
@@ -335,6 +345,12 @@ async function refreshMessages(
             capability: isKnownCapability(detail.capability ?? "")
               ? (detail.capability as string)
               : "chat",
+          }
+        : {}),
+      ...(hydratePersona
+        ? {
+            persona: normalizePersona(detail.persona),
+            personaDescription: detail.persona_description ?? null,
           }
         : {}),
       // 粘性选中的子代理连接可能在别处被删了：这里照实回填，选择器自己把悬空值显示成未选
@@ -574,6 +590,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   kbIds: [],
   modelRef: null,
   capability: "chat",
+  persona: DEFAULT_PERSONA,
+  personaDescription: null,
   researchDepth: "standard",
   researchMode: "report",
   visualizeRenderType: "auto",
@@ -611,6 +629,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         hydrateModel: true,
         hydrateCapability: true,
         hydrateAgent: true,
+        hydratePersona: true,
       });
       // 上次刷新时回合还在跑：resume 从头上补发，聊天区接着流
       socket.resume(stored);
@@ -627,6 +646,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       body: JSON.stringify({
         capability: get().capability,
         language: useLanguageStore.getState().lang,
+        persona: get().persona,
+        persona_description: get().persona === CUSTOM_PERSONA ? get().personaDescription : null,
       }),
     });
     socket.setSession(session.id);
@@ -653,11 +674,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       body: JSON.stringify({
         capability: get().capability,
         language: useLanguageStore.getState().lang,
+        persona: get().persona,
+        persona_description: get().persona === CUSTOM_PERSONA ? get().personaDescription : null,
       }),
     });
     socket.setSession(session.id);
-    // 不动 kbIds/modelRef/capability：空状态页上用户可以先把库、模型和能力选好再发
-    // 第一条消息，这里清掉的话选择会被静默吞掉（会话建出来时选择照常随消息下发）
+    // 不动 kbIds/modelRef/capability/persona：空状态页上用户可以先把库、模型、能力和风格
+    // 选好再发第一条消息，这里清掉的话选择会被静默吞掉（会话建出来时选择照常随消息下发）
     set(() => ({ sessionId: session.id }));
     writeLastSession(session.id);
     await refreshSessions(set);
@@ -677,6 +700,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       hydrateModel: true,
       hydrateCapability: true,
       hydrateAgent: true,
+      hydratePersona: true,
     });
   },
 
@@ -686,8 +710,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     socket.resume(id);
     set(() => ({ sessionId: id, topError: null }));
     // 回合刚起：用户那条消息已经落库了（编排器先落消息再流式），先取回来，
-    // 免得讲解在流、用户看不到自己发的那句
-    void refreshMessages(set, id);
+    // 免得讲解在流、用户看不到自己发的那句；顺带水合会话的问答风格
+    void refreshMessages(set, id, { hydratePersona: true });
   },
 
   goHome: () => {
@@ -713,6 +737,16 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   setAgentConnection: (id: string | null) => set(() => ({ agentConnection: id })),
 
   setCapability: (value: string) => set(() => ({ capability: value })),
+
+  setPersona: (persona, description) => {
+    const next = persona === CUSTOM_PERSONA ? CUSTOM_PERSONA : normalizePersona(persona);
+    const text = (description ?? "").trim();
+    set(() => ({
+      // 自定义风格必须有描述（后端校验）；空描述时回落默认，别把坏值发给后端
+      persona: next === CUSTOM_PERSONA && !text ? null : next,
+      personaDescription: next === CUSTOM_PERSONA && text ? text : null,
+    }));
+  },
 
   setResearchDepth: (value: ResearchDepth) => set(() => ({ researchDepth: value })),
 
@@ -798,6 +832,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       agent_connection: get().agentConnection,
       // 能力同款（§6.4 粘性）：后端按请求里的值跑本回合并写回会话
       capability: get().capability,
+      // 问答风格同款（§7.1 粘性）：null 也是明确意思——清除会话风格，回到默认通用助手
+      persona: get().persona,
+      persona_description: get().persona === CUSTOM_PERSONA ? get().personaDescription : null,
       // 回合参数（§7.6）：档位/模式**只在研究能力下发**——config.mode 是各能力共用的键名，
       // 只发给认得它的能力，免得别的能力拿到不认识的键被判成非法参数。
       // 确认按钮那次再叠一个 research_action（extraConfig 由调用方给）

@@ -181,6 +181,13 @@ def build_unified_context(
     suppressed = set(request.config.get("suppressed_tools", [])) | set(
         chat_settings.get("tools_disabled", [])
     )
+    # 问答风格（§7.1 粘性）：传输层已把「显式请求值或会话现值」合并到 request 上；
+    # 直接调用本函数的单测没带 persona 字段时，回退会话里存的值（保持旧语义）。
+    persona_explicit = "persona" in request.model_fields_set or request.persona is not None
+    persona_id = request.persona if persona_explicit else session.persona
+    persona_description = (
+        request.persona_description if persona_explicit else session.persona_description
+    )
     return UnifiedContext(
         session=SessionRef(id=session.id, title=session.title),
         capability=request.capability,
@@ -198,9 +205,7 @@ def build_unified_context(
         ),
         config=dict(request.config),
         persona=(
-            PersonaRef(id=session.persona, description=session.persona_description)
-            if session.persona
-            else None
+            PersonaRef(id=persona_id, description=persona_description) if persona_id else None
         ),
         language=language,
         model=model_ref,

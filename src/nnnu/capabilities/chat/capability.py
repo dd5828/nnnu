@@ -18,13 +18,13 @@ from nnnu.capabilities._shared import (
     resolve_kb_names,
     session_history,
 )
-from nnnu.capabilities.chat.personas import resolve_persona_text
 from nnnu.core.agent_loop import LoopDeps, run_agent_loop
 from nnnu.core.capability_protocol import BaseCapability, CapabilityManifest
 from nnnu.core.stream_bus import StreamBus
 from nnnu.services.i18n.prompts import get_prompt_manager
 from nnnu.services.llm.factory import create_client, resolve_model_config
 from nnnu.services.llm.reasoning import build_reasoning_kwargs
+from nnnu.services.personas import resolve_effective_persona_text
 
 if TYPE_CHECKING:
     from nnnu.core.context import UnifiedContext
@@ -53,7 +53,7 @@ class ChatCapability(BaseCapability):
         prompts = get_prompt_manager()
         persona_text = ""
         if ctx.persona is not None:
-            persona_text = resolve_persona_text(
+            persona_text = resolve_effective_persona_text(
                 persona_id=ctx.persona.id,
                 description=ctx.persona.description,
                 prompts=prompts,

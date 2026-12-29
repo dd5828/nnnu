@@ -23,8 +23,20 @@ export function useThrottledText(text: string, ms = STREAM_THROTTLE_MS): string 
   const [display, setDisplay] = useState(text);
   const throttle = useMemo(() => createThrottle<[string]>((value) => setDisplay(value), ms), [ms]);
   useEffect(() => {
-    throttle.call(text);
-    return () => throttle.cancel();
+    // 不能直接在 passive effect 里调 throttle.call：窗口已过时它会同步 setDisplay，
+    // React 会把这种「effect 里同步排更新」记成嵌套 passive update；长回答连续几十帧
+    // 后会在下一次 content_delta 的 store set 里报 Maximum update depth exceeded。
+    // 把「立即刷新」挪到微任务（effect 已清理就跳过），节流语义与渲染结果都不变。
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        throttle.call(text);
+      }
+    });
+    return () => {
+      cancelled = true;
+      throttle.cancel();
+    };
   }, [throttle, text]);
   return display;
 }

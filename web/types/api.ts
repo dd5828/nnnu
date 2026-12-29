@@ -1838,3 +1838,17 @@ export interface LearningAnalyticsReport {
   diagnosis_stale: boolean;
   language: string;
 }
+
+/** 问答风格预设（`GET /api/v1/personas`）：内置风格的当前生效提示词、默认文本与是否被覆盖。 */
+export interface PersonaPresetInfo {
+  id: string;
+  text_zh: string;
+  text_en: string;
+  default_text_zh: string;
+  default_text_en: string;
+  overridden: boolean;
+}
+
+export interface PersonaPresetsResponse {
+  personas: PersonaPresetInfo[];
+}

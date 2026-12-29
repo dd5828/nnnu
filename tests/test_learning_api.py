@@ -239,6 +239,7 @@ async def test_start_session_binds_path_without_running_a_turn(hub):
     session = await app.state.runtime._sessions.get_session(body["session_id"])
     assert session is not None
     assert session.capability == "mastery_path"  # 学习会话跑的必须是学习能力
+    assert session.persona == "application_mentor"  # 新学习会话默认实践导师风格
     assert session.title == path["title"]
     # 绑定落在路径上：会话能反查出路径（能力按会话找路径就靠这个）
     assert (await app.state.learning.get_path_by_session(session.id)).id == path["id"]

@@ -9,6 +9,7 @@ import CapabilitySelector from "@/components/chat/CapabilitySelector";
 import KnowledgeSelector from "@/components/chat/KnowledgeSelector";
 import MathAnimatorSettings from "@/components/chat/MathAnimatorSettings";
 import ModelSelector from "@/components/chat/ModelSelector";
+import PersonaSelector from "@/components/chat/PersonaSelector";
 import AgentSelector from "@/components/chat/AgentSelector";
 import RefChips from "@/components/chat/RefChips";
 import ReferenceMenu from "@/components/chat/ReferenceMenu";
@@ -177,6 +178,7 @@ export default function Composer() {
           />
           <div className="mt-0.5 flex flex-wrap items-center gap-0.5 border-t border-border/40 pt-1.5">
             <CapabilitySelector />
+            <PersonaSelector />
             <ResearchSettings />
             <VisualizeSettings />
             <MathAnimatorSettings />

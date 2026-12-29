@@ -31,6 +31,7 @@ from nnnu.api.routers import (
     memory,
     notebooks,
     partners,
+    personas,
     plugins,
     questions,
     renders,
@@ -389,6 +390,7 @@ def create_app() -> FastAPI:
     app.include_router(plugins.router)
     app.include_router(chat.router)
     app.include_router(sessions.router)
+    app.include_router(personas.router)
     app.include_router(cost.router)
     app.include_router(unified_ws.router)
     return app

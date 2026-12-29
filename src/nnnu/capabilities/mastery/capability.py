@@ -40,6 +40,7 @@ from nnnu.services.learning.service import get_learning_service
 from nnnu.services.llm.factory import ModelConfig, create_client, resolve_model_config
 from nnnu.services.llm.protocol import LLMClient
 from nnnu.services.llm.reasoning import build_reasoning_kwargs
+from nnnu.services.personas import resolve_effective_persona_text
 
 if TYPE_CHECKING:
     from nnnu.core.context import UnifiedContext
@@ -186,12 +187,21 @@ class MasteryCapability(BaseCapability):
         client = create_client(
             mc.model, provider_id=mc.provider_id, base_url=mc.base_url, api_key=mc.api_key
         )
+        persona_text = ""
+        if ctx.persona is not None:
+            persona_text = resolve_effective_persona_text(
+                persona_id=ctx.persona.id,
+                description=ctx.persona.description,
+                prompts=prompts,
+                lang=lang,
+            )
         system = prompts.render(
             "mastery",
             lang,
             "system",
             language={"zh": "中文", "en": "English"}.get(lang, lang),
             tools=mounted.tool_lines(),
+            persona=persona_text,
             kb_note=(
                 prompts.render("mastery", lang, "kb_note", kbs="、".join(mounted.kb_names))
                 if mounted.kb_names

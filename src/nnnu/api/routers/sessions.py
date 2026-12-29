@@ -18,6 +18,17 @@ router = APIRouter()
 class SessionCreate(BaseModel):
     capability: str = "chat"
     language: str = "zh"
+    persona: str | None = None
+    persona_description: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_persona(self) -> "SessionCreate":
+        if self.persona is not None:
+            if not is_valid_persona(self.persona):
+                raise ValueError(f"未知 persona: {self.persona}")
+            if self.persona == CUSTOM_PERSONA and not (self.persona_description or "").strip():
+                raise ValueError("自定义 persona 需要 persona_description")
+        return self
 
 
 class SessionPatch(BaseModel):
@@ -58,9 +69,13 @@ async def list_sessions(http_request: Request, limit: int = 50, offset: int = 0)
 
 @router.post("/api/v1/sessions")
 async def create_session(body: SessionCreate, http_request: Request):
-    session = await http_request.app.state.runtime._sessions.ensure_session(
+    sessions = http_request.app.state.runtime._sessions
+    session = await sessions.ensure_session(
         None, capability=body.capability, language=body.language
     )
+    if body.persona is not None:
+        description = body.persona_description if body.persona == CUSTOM_PERSONA else None
+        session = await sessions.set_persona(session.id, body.persona, description)
     return _session_dict(session)
 
 

@@ -17,12 +17,13 @@ export default function ChatWorkspace() {
   const sessionId = useChatStore((s) => s.sessionId);
   const sessions = useChatStore((s) => s.sessions);
   const messages = useChatStore((s) => s.messages);
-  const active = useChatStore((s) => s.active);
+  // 只订布尔：流式 delta 换的是 active 整个对象，这里不需要逐帧重渲外壳/输入区/消息列表
+  const hasActive = useChatStore((s) => s.active !== null);
   const send = useChatStore((s) => s.send);
   const topError = useChatStore((s) => s.topError);
   const clearTopError = useChatStore((s) => s.clearTopError);
   // 空会话（还没发第一句）才把三条推荐摆在输入框下面；点击后乐观消息一贴出就收起
-  const hasMessages = messages.length > 0 || active !== null;
+  const hasMessages = messages.length > 0 || hasActive;
 
   useEffect(() => {
     init();
@@ -65,7 +66,7 @@ export default function ChatWorkspace() {
       <MessageList />
       <Composer />
       {!hasMessages && (
-        <StarterSuggestions onPick={(prompt) => void send(prompt, [])} disabled={active !== null} />
+        <StarterSuggestions onPick={(prompt) => void send(prompt, [])} disabled={hasActive} />
       )}
     </div>
   );

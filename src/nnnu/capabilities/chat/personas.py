@@ -1,14 +1,17 @@
-"""persona 预设与解析（§7.1）：teacher / peer / research-assistant + 自定义。
+"""persona 预设与解析（§7.1）：teacher / application_mentor / peer / research_assistant + 自定义。
 
 - 预设行为文本在 prompts/{en,zh}/chat.yaml 的 `personas.<id>.text`（双语，随输出语言加载）；
+- 预设不只描述语气，也带**内容规则**：application_mentor（实践导师）要求讲解联系真实应用举例；
 - 自定义 persona（id=custom）的行为描述由用户提供，粘性存于 session.persona_description（§6.7）；
 - 前端显示名归 web/locales（§10.2 界面文案），本模块不承载 UI 文案。
 """
 
 from typing import Any
 
-PRESET_PERSONAS = ("teacher", "peer", "research_assistant")
+PRESET_PERSONAS = ("teacher", "application_mentor", "peer", "research_assistant")
 CUSTOM_PERSONA = "custom"
+# 新建学习路径会话 / 前端新聊天的默认风格：优先回应「只会讲理论、不举实践例子」
+DEFAULT_PERSONA = "application_mentor"
 
 
 def is_valid_persona(persona_id: str) -> bool:

@@ -3,6 +3,7 @@
 /** 设置中心（§7.19）：卡片化表单（spec 驱动）+ 草稿-应用 + 模型探测 + 健康条。 */
 
 import HealthCard from "@/components/health/HealthCard";
+import PersonaSettings from "@/components/settings/PersonaSettings";
 import SettingsForm from "@/components/settings/SettingsForm";
 import ToolCatalog from "@/components/settings/ToolCatalog";
 import { useI18n } from "@/hooks/useI18n";
@@ -29,6 +30,7 @@ export default function SettingsPage() {
           title={t("settings.chatTitle")}
           description={t("settings.chatDesc")}
         />
+        <PersonaSettings />
         <SettingsForm
           area="starters"
           title={t("settings.startersTitle")}

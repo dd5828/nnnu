@@ -25,8 +25,8 @@ NEW_TOOLS = (
     "mastery_leave",
 )
 
-# 提示词只许有这三个占位符：语言、工具清单、知识库小注
-SYSTEM_VARS = {"language", "tools", "kb_note"}
+# 提示词只许有这四个静态占位符：语言、工具清单、知识库小注、问答风格（行为文本，非状态）
+SYSTEM_VARS = {"language", "tools", "kb_note", "persona"}
 
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
@@ -68,7 +68,7 @@ def test_read_config_defaults_and_strips():
 
 @pytest.mark.parametrize("lang", ["zh", "en"])
 def test_system_prompt_takes_no_state_vars(repo_prompts, lang):
-    """system 提示词是静态的：占位符只有语言/工具/知识库小注，没有状态这一路。
+    """system 提示词是静态的：占位符只有语言/工具/知识库小注/问答风格，没有状态这一路。
 
     这条断言是「服务端不再塞状态块」的机械守门——谁想再把节点地图或答案键灌回去，
     就得先加占位符，而这里会当场红。上游同样是静态的
