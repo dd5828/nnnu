@@ -1,6 +1,7 @@
 "use client";
 
-/** 侧边栏：学习主线（课程学习闭环）常驻 + 「实验室」扩展功能默认收起 + 语言/主题切换器。 */
+/** 侧边栏：学习主线（课程学习闭环）常驻 + 「实验室」扩展功能默认收起 + 语言/主题切换器。
+ *  桌面端可折叠成图标栏（默认展开，折叠状态由 AppShell 持久化）；窄屏抽屉始终按展开态渲染。 */
 
 import { useState } from "react";
 import Link from "next/link";
@@ -18,6 +19,8 @@ import {
   ListChecks,
   MessageSquare,
   NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
   PenLine,
   Settings,
   Sparkles,
@@ -74,7 +77,14 @@ function inSection(pathname: string, items: NavItem[]): boolean {
   );
 }
 
-export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+interface SidebarProps {
+  onNavigate?: () => void;
+  /** 桌面端折叠成图标栏（窄屏抽屉由 AppShell 传 false，始终展开） */
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+}
+
+export default function Sidebar({ onNavigate, collapsed = false, onToggleCollapse }: SidebarProps) {
   const { t, lang, switchLanguage } = useI18n();
   const { theme, switchTheme } = useTheme();
   const mounted = useMounted();
@@ -91,13 +101,15 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     }
   }
 
-  const renderLink = (item: NavItem) => {
+  const renderLink = (item: NavItem, iconOnly = collapsed) => {
     const Icon = item.icon;
     const label = t(item.key);
     return (
       <Link
         key={item.href}
         href={item.href}
+        aria-label={iconOnly ? label : undefined}
+        title={iconOnly ? label : undefined}
         onClick={(event) => {
           // 点名「首页」永远回到空态首页（会话列表里再点开某个会话）；
           // 已经停在 `/` 时路由不变，光靠 Link 不会重置视图
@@ -109,54 +121,90 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           }
           onNavigate?.(); // 窄屏：点导航项即收起抽屉（桌面端本来就没开）
         }}
-        className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-accent"
+        className={`flex items-center rounded-md text-sm hover:bg-accent ${
+          iconOnly ? "justify-center px-0 py-2.5" : "gap-2.5 px-2.5 py-2"
+        }`}
       >
-        <Icon className="size-4" />
-        {label}
+        <Icon className="size-4 shrink-0" />
+        {!iconOnly && label}
       </Link>
     );
   };
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-sidebar-bg text-sidebar-fg">
-      <nav className="no-scrollbar flex-1 overflow-y-auto px-2 pt-3">
-        <div className="px-2.5 pb-1 pt-1 text-[11px] font-medium tracking-wider text-muted">
-          {t("nav.groupLearn")}
-        </div>
-        <div className="space-y-0.5">{CORE_ITEMS.map(renderLink)}</div>
+    <aside
+      data-testid="sidebar-body"
+      data-collapsed={collapsed}
+      className={`flex shrink-0 flex-col border-r border-border bg-sidebar-bg text-sidebar-fg transition-[width] duration-200 ${
+        collapsed ? "w-14" : "w-60"
+      }`}
+    >
+      <div
+        className={`flex items-center pt-3 ${
+          collapsed ? "justify-center px-2" : "justify-between pl-3 pr-2"
+        }`}
+      >
+        {!collapsed && (
+          <span className="text-[11px] font-medium tracking-wider text-muted">
+            {t("nav.groupLearn")}
+          </span>
+        )}
+        <button
+          type="button"
+          data-testid="sidebar-collapse-toggle"
+          onClick={onToggleCollapse}
+          aria-label={collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
+          title={collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
+          className="hidden rounded-md p-1.5 text-muted transition-colors hover:bg-accent hover:text-foreground md:inline-flex"
+        >
+          {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+        </button>
+      </div>
 
-        {/* 聊天会话列表：记忆下面、实验室上面；原聊天页单独的会话列已并入这里 */}
-        <SessionList onNavigate={onNavigate} />
+      <nav className="no-scrollbar flex-1 overflow-y-auto px-2 pt-2">
+        <div className="space-y-0.5">{CORE_ITEMS.map((item) => renderLink(item))}</div>
 
-        <div className="mt-3 border-t border-border/60 pt-2">
-          <button
-            type="button"
-            data-testid="nav-lab-toggle"
-            aria-expanded={labOpen}
-            aria-controls="nav-lab-items"
-            title={t("nav.groupLabHint")}
-            onClick={() => setLabOpen((prev) => !prev)}
-            className="flex w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left text-[11px] font-medium tracking-wider text-muted transition-colors hover:bg-accent hover:text-foreground"
-          >
-            {t("nav.groupLab")}
-            <span className="rounded bg-accent/70 px-1.5 text-[10px] font-normal tracking-normal">
-              {LAB_ITEMS.length}
-            </span>
-            <ChevronDown
-              className={`ml-auto size-3.5 transition-transform ${labOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-          {labOpen && (
-            <div id="nav-lab-items" className="mt-0.5 space-y-0.5">
-              {LAB_ITEMS.map(renderLink)}
-            </div>
-          )}
+        {/* 聊天会话列表：记忆下面、实验室上面；折叠成图标栏时只藏界面、组件照常挂着拉会话列表 */}
+        <div className={collapsed ? "hidden" : undefined}>
+          <SessionList onNavigate={onNavigate} />
         </div>
+
+        {collapsed ? (
+          <>
+            <div className="my-2 border-t border-border/60" />
+            <div className="space-y-0.5">{LAB_ITEMS.map((item) => renderLink(item))}</div>
+          </>
+        ) : (
+          <div className="mt-3 border-t border-border/60 pt-2">
+            <button
+              type="button"
+              data-testid="nav-lab-toggle"
+              aria-expanded={labOpen}
+              aria-controls="nav-lab-items"
+              title={t("nav.groupLabHint")}
+              onClick={() => setLabOpen((prev) => !prev)}
+              className="flex w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left text-[11px] font-medium tracking-wider text-muted transition-colors hover:bg-accent hover:text-foreground"
+            >
+              {t("nav.groupLab")}
+              <span className="rounded bg-accent/70 px-1.5 text-[10px] font-normal tracking-normal">
+                {LAB_ITEMS.length}
+              </span>
+              <ChevronDown
+                className={`ml-auto size-3.5 transition-transform ${labOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {labOpen && (
+              <div id="nav-lab-items" className="mt-0.5 space-y-0.5">
+                {LAB_ITEMS.map((item) => renderLink(item))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-3 border-t border-border/60 pt-1.5">{renderLink(SETTINGS_ITEM)}</div>
       </nav>
 
-      {mounted && (
+      {!collapsed && mounted && (
         <div className="space-y-3 border-t border-border px-3 py-3 text-xs">
           <div>
             <div className="mb-1 opacity-70">{t("common.language")}</div>

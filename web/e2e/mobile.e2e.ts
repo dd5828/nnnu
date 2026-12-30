@@ -104,3 +104,34 @@ test("㉔ 窄屏：同一个会话有多个提问，进度条也不出现（槽�
   expect(await bubbles.count()).toBeGreaterThanOrEqual(2); // 该显示却没显示，才是门在起作用
   await expect(page.getByTestId("question-rail")).toHaveCount(0);
 });
+
+// ㉖ 桌面端：左侧导航可折叠成图标栏（默认展开），折叠状态刷新后还记得
+test("㉖ 桌面端侧栏折叠：默认展开，可收起成图标栏，刷新后保持", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const sidebar = page.getByTestId("app-sidebar");
+  const toggle = page.getByTestId("sidebar-collapse-toggle");
+  const width = async () => (await sidebar.boundingBox())?.width ?? 0;
+
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-label", "收起侧栏");
+  await expect.poll(width).toBeGreaterThan(200);
+
+  // 收起：窄成图标栏，导航项只剩图标（靠 aria-label/title 还能认），会话列表藏起来
+  await toggle.click();
+  await expect.poll(width).toBeLessThan(80);
+  await expect(toggle).toHaveAttribute("aria-label", "展开侧栏");
+  await expect(page.getByRole("link", { name: "知识中心" })).toBeVisible();
+  await expect(page.getByTestId("sidebar-sessions")).toBeHidden();
+
+  // 刷新后记住折叠状态
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-label", "展开侧栏");
+  await expect.poll(width).toBeLessThan(80);
+
+  // 再展开恢复原样
+  await toggle.click();
+  await expect.poll(width).toBeGreaterThan(200);
+  await expect(toggle).toHaveAttribute("aria-label", "收起侧栏");
+  await expect(page.getByTestId("sidebar-sessions")).toBeVisible();
+});

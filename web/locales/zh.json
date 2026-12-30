@@ -225,6 +225,8 @@
   "nav": {
     "groupLearn": "学习",
     "groupLab": "实验室",
+    "collapseSidebar": "收起侧栏",
+    "expandSidebar": "展开侧栏",
     "groupLabHint": "扩展与实验性功能（默认收起）",
     "home": "首页",
     "book": "活书",

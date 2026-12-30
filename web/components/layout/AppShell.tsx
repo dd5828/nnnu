@@ -8,10 +8,12 @@ import Sidebar from "./Sidebar";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsNarrow } from "@/hooks/useIsNarrow";
+import { useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const [navOpen, setNavOpen] = useState(false);
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebarCollapsed } = useSidebarCollapsed();
   const drawerRef = useRef<HTMLDivElement>(null);
   const narrow = useIsNarrow();
   // 只有「窄屏 + 打开」才是覆盖态抽屉：桌面端侧栏常驻，圈焦点/对话框语义都不适用
@@ -54,7 +56,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           navOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <Sidebar onNavigate={() => setNavOpen(false)} />
+        <Sidebar
+          onNavigate={() => setNavOpen(false)}
+          collapsed={sidebarCollapsed && !narrow}
+          onToggleCollapse={toggleSidebarCollapsed}
+        />
       </div>
       {navOpen && (
         <div

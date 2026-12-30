@@ -225,6 +225,8 @@
   "nav": {
     "groupLearn": "Learn",
     "groupLab": "Lab",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
     "groupLabHint": "Extended and experimental features (collapsed by default)",
     "home": "Home",
     "book": "Book",
