@@ -37,13 +37,48 @@ export type PendingRef =
   | { kind: "question"; question_id: string; label: string }
   | { kind: "agent_session"; agent_session_id: string; label: string };
 
-/** 会话消息 metadata（后端 `Message.metadata` 是自由 dict，目前只有 refs 一种键）。 */
+/** 消息 metadata 里的附件快照（发送时由服务端写入，刷新后气泡上还原文件/图片）。 */
+export interface MessageAttachment {
+  id: string;
+  name: string;
+  mime: string | null;
+}
+
+/** 会话消息 metadata（后端 `Message.metadata` 是自由 dict：引用快照 + 附件快照）。 */
 export interface MessageMetadata {
   refs?: RefEntry[];
+  attachments?: MessageAttachment[];
 }
 
 /** 稳定空数组：传给 memo 组件时不破坏引用相等（`?? []` 每次都是新数组，会白重渲）。 */
 export const EMPTY_REFS: RefEntry[] = [];
+export const EMPTY_ATTACHMENTS: MessageAttachment[] = [];
+
+/** 服务器 metadata（自由 dict）→ 规范附件快照：坏条目宽容跳过（老消息没有这个键）。 */
+export function normalizeAttachments(metadata: unknown): MessageAttachment[] {
+  if (typeof metadata !== "object" || metadata === null) {
+    return [];
+  }
+  const raw = (metadata as { attachments?: unknown }).attachments;
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const items: MessageAttachment[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
+    const entry = item as Record<string, unknown>;
+    if (typeof entry.id === "string" && entry.id !== "") {
+      items.push({
+        id: entry.id,
+        name: typeof entry.name === "string" ? entry.name : entry.id,
+        mime: typeof entry.mime === "string" ? entry.mime : null,
+      });
+    }
+  }
+  return items;
+}
 
 /** 去重键：同类看 id、异类不同键（记录 nbr-1 与题目 q-1 永不相撞）。 */
 export function refKey(ref: PendingRef | RefEntry): string {

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  normalizeAttachments,
   normalizeRefs,
   questionRefLabel,
   refKey,
@@ -135,6 +136,33 @@ describe("normalizeRefs（服务器 metadata 宽容解析）", () => {
     expect(normalizeRefs(undefined)).toEqual([]);
     expect(normalizeRefs({})).toEqual([]);
     expect(normalizeRefs({ refs: "x" })).toEqual([]);
+  });
+});
+
+describe("normalizeAttachments（消息里的附件快照）", () => {
+  it("照收合法条目，缺 id 的跳过、mime 缺失兜 null、name 缺失用 id", () => {
+    const raw = {
+      attachments: [
+        { id: "att-1", name: "图.png", mime: "image/png" },
+        { id: "att-2", name: "讲义.pdf" },
+        { id: "", name: "没 id" },
+        "bad",
+      ],
+    };
+    expect(normalizeAttachments(raw)).toEqual([
+      { id: "att-1", name: "图.png", mime: "image/png" },
+      { id: "att-2", name: "讲义.pdf", mime: null },
+    ]);
+    expect(normalizeAttachments({ attachments: [{ id: "att-3" }] })).toEqual([
+      { id: "att-3", name: "att-3", mime: null },
+    ]);
+  });
+
+  it("null / 无 attachments / 非数组一律空（老消息不炸）", () => {
+    expect(normalizeAttachments(null)).toEqual([]);
+    expect(normalizeAttachments(undefined)).toEqual([]);
+    expect(normalizeAttachments({})).toEqual([]);
+    expect(normalizeAttachments({ attachments: "x" })).toEqual([]);
   });
 });
 

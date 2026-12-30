@@ -7,6 +7,7 @@ import { useLanguageStore } from "@/i18n/language-store";
 import { apiFetch } from "@/lib/api";
 import { mergeMessages, messagesThroughLastUser } from "@/lib/chat-messages";
 import {
+  normalizeAttachments,
   normalizeRefs,
   refKey,
   toSnapshotEntries,
@@ -256,6 +257,14 @@ function normalizeAskOptions(raw: unknown): AskUserOption[] {
 function toUiMessages(raw: RawMessage[]): UiMessage[] {
   return raw.map((message) => {
     const refs = normalizeRefs(message.metadata);
+    const attachments = normalizeAttachments(message.metadata);
+    const metadata: MessageMetadata = {};
+    if (refs.length > 0) {
+      metadata.refs = refs;
+    }
+    if (attachments.length > 0) {
+      metadata.attachments = attachments;
+    }
     return {
       id: message.id,
       role: message.role,
@@ -276,7 +285,7 @@ function toUiMessages(raw: RawMessage[]): UiMessage[] {
       citations: message.citations ?? [],
       cost: message.cost ?? null,
       created_at: message.created_at,
-      metadata: refs.length > 0 ? { refs } : {},
+      metadata,
     };
   });
 }
@@ -803,6 +812,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return; // 引用也算内容：只带一条引用提问是合法的一条消息（「看看这条记录」）
     }
     const sid = await get().ensureSession();
+    const metadata: MessageMetadata = {};
+    if (pendingRefs.length > 0) {
+      metadata.refs = toSnapshotEntries(pendingRefs);
+    }
+    if (attachments.length > 0) {
+      metadata.attachments = attachments.map(({ id, name, mime }) => ({ id, name, mime }));
+    }
     // 本地先贴出用户气泡（服务器落库后终局重取会替换为正式消息）
     const optimistic: UiMessage = {
       id: `local-${Date.now()}`,
@@ -813,7 +829,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       citations: [],
       cost: null,
       created_at: Date.now() / 1000,
-      metadata: pendingRefs.length > 0 ? { refs: toSnapshotEntries(pendingRefs) } : {},
+      metadata,
     };
     // 引用发完即清（一次性语义，§7.1）；清空和贴消息同一次 set，弹层不会闪一帧空 chips
     set((s) => ({ messages: [...s.messages, optimistic], topError: null, pendingRefs: [] }));

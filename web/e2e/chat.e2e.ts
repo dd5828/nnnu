@@ -947,6 +947,16 @@ test("㉕ 输入区粘贴图片：挂成附件 chip，可移除", async ({ page 
 
   const chip = page.getByText("pasted.png", { exact: true });
   await expect(chip).toBeVisible({ timeout: 10000 });
+  // 图片附件带缩略图预览，回形针上有附件数量角标
+  await expect(page.getByTestId("attachment-preview")).toBeVisible();
+  await expect(page.getByTestId("attach-count")).toHaveText("1");
+  // 点缩略图打开放大预览浮层，Esc 退出
+  await page.getByTestId("attachment-preview").click();
+  await expect(page.getByTestId("image-lightbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("image-lightbox")).toHaveCount(0);
   await page.getByRole("button", { name: "移除附件" }).click();
   await expect(chip).toHaveCount(0);
+  await expect(page.getByTestId("attachment-preview")).toHaveCount(0);
+  await expect(page.getByTestId("attach-count")).toHaveCount(0);
 });

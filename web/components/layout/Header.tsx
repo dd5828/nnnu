@@ -1,6 +1,6 @@
 "use client";
 
-/** 页头：窄屏汉堡（开侧栏抽屉）+ 占位标题 + 后端健康状态。 */
+/** 页头：窄屏汉堡（开侧栏抽屉）+ 后端健康状态。 */
 
 import { Menu } from "lucide-react";
 import { useI18n } from "@/hooks/useI18n";
@@ -23,7 +23,6 @@ export default function Header({ onMenu, navOpen }: { onMenu?: () => void; navOp
         >
           <Menu className="h-4 w-4" />
         </button>
-        <span className="truncate text-sm text-muted">{t("common.tagline")}</span>
       </div>
       <HealthDot />
     </header>

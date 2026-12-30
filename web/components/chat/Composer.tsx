@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleStop, Paperclip, Send, X } from "lucide-react";
 import CapabilitySelector from "@/components/chat/CapabilitySelector";
+import ImageLightbox from "@/components/chat/ImageLightbox";
 import KnowledgeSelector from "@/components/chat/KnowledgeSelector";
 import MathAnimatorSettings from "@/components/chat/MathAnimatorSettings";
 import ModelSelector from "@/components/chat/ModelSelector";
@@ -23,6 +24,11 @@ import { CAPABILITY_MASTERY } from "@/lib/capabilities";
 
 const MAX_FILES = 5;
 
+/** 输入区待发附件：在服务端记录之外带一份本地预览 URL（仅图片附件有）。 */
+interface PendingAttachment extends AttachmentRef {
+  previewUrl?: string;
+}
+
 export default function Composer() {
   const { t } = useI18n();
   const send = useChatStore((s) => s.send);
@@ -34,12 +40,29 @@ export default function Composer() {
   // 只订条数：发送按钮的可用性与 chips 行要不要占位看它；条目内容由子组件自己订
   const pendingRefCount = useChatStore((s) => s.pendingRefs.length);
   const [text, setText] = useState("");
-  const [attachments, setAttachments] = useState<AttachmentRef[]>([]);
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const composingRef = useRef(false);
+  const attachmentsRef = useRef<PendingAttachment[]>([]);
+
+  // 卸载时回收还没用掉的图片预览 URL（object URL 不回收会一直占内存）
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
+  useEffect(
+    () => () => {
+      for (const item of attachmentsRef.current) {
+        if (item.previewUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      }
+    },
+    []
+  );
 
   // 学习路径的聊天里空输入框是常态（第一句不再由服务端代打），给一句提示说清怎么起头
   const placeholderKey =
@@ -71,9 +94,15 @@ export default function Composer() {
           method: "POST",
           body: form,
         });
+        const isImage = (record.mime ?? "").startsWith("image/") || file.type.startsWith("image/");
         setAttachments((prev) => [
           ...prev,
-          { id: record.id, name: record.name, mime: record.mime },
+          {
+            id: record.id,
+            name: record.name,
+            mime: record.mime,
+            previewUrl: isImage ? URL.createObjectURL(file) : undefined,
+          },
         ]);
       }
     } catch (error) {
@@ -86,7 +115,10 @@ export default function Composer() {
     }
   };
 
-  const removeAttachment = async (attachment: AttachmentRef) => {
+  const removeAttachment = async (attachment: PendingAttachment) => {
+    if (attachment.previewUrl) {
+      URL.revokeObjectURL(attachment.previewUrl);
+    }
     setAttachments((prev) => prev.filter((a) => a.id !== attachment.id));
     void apiFetch(`/api/v1/attachments/${attachment.id}`, { method: "DELETE" }).catch(
       () => undefined
@@ -100,6 +132,11 @@ export default function Composer() {
     }
     const message = text;
     const refs = attachments;
+    for (const item of refs) {
+      if (item.previewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    }
     setText("");
     setAttachments([]);
     await send(message, refs);
@@ -134,26 +171,50 @@ export default function Composer() {
 
   return (
     <div className="border-t border-border/50 px-4 pb-4 pt-3">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto w-full max-w-5xl">
         {(attachments.length > 0 || pendingRefCount > 0 || uploading) && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <RefChips />
-            {attachments.map((attachment) => (
-              <span
-                key={attachment.id}
-                className="inline-flex items-center gap-1 rounded-full bg-accent/60 px-2.5 py-1 text-xs"
-              >
-                {attachment.name}
-                <button
-                  type="button"
-                  onClick={() => void removeAttachment(attachment)}
-                  className="text-muted transition-colors hover:text-danger"
-                  aria-label={t("chat.removeAttachment")}
+            {attachments.map((attachment) => {
+              const previewUrl = attachment.previewUrl;
+              return (
+                <span
+                  key={attachment.id}
+                  className={
+                    previewUrl
+                      ? "inline-flex max-w-64 items-center gap-1.5 rounded-2xl border border-border/60 bg-accent/40 py-1 pl-1 pr-2.5 text-xs"
+                      : "inline-flex max-w-60 items-center gap-1 rounded-full bg-accent/60 px-2.5 py-1 text-xs"
+                  }
                 >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
+                  {previewUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewImage({ src: previewUrl, name: attachment.name })}
+                      title={attachment.name}
+                      data-testid="attachment-preview-btn"
+                      className="shrink-0 cursor-zoom-in overflow-hidden rounded-xl"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- 本地 blob URL 预览，next/image 优化器够不着 */}
+                      <img
+                        src={previewUrl}
+                        alt={attachment.name}
+                        data-testid="attachment-preview"
+                        className="h-10 w-10 object-cover"
+                      />
+                    </button>
+                  )}
+                  <span className="truncate">{attachment.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => void removeAttachment(attachment)}
+                    className="text-muted transition-colors hover:text-danger"
+                    aria-label={t("chat.removeAttachment")}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              );
+            })}
             {uploading && <span className="text-xs text-muted">{t("chat.uploading")}</span>}
           </div>
         )}
@@ -188,12 +249,22 @@ export default function Composer() {
             <ReferenceMenu />
             <button
               type="button"
+              data-testid="attach-btn"
+              data-count={attachments.length}
               onClick={() => fileInputRef.current?.click()}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-accent hover:text-foreground"
+              className="relative flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-accent hover:text-foreground"
               title={t("chat.attachHint")}
               aria-label={t("chat.attach")}
             >
               <Paperclip className="h-4 w-4" />
+              {attachments.length > 0 && (
+                <span
+                  data-testid="attach-count"
+                  className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] leading-none text-primary-foreground"
+                >
+                  {attachments.length}
+                </span>
+              )}
             </button>
             <input
               ref={fileInputRef}
@@ -225,6 +296,13 @@ export default function Composer() {
           </div>
         </div>
       </div>
+      {previewImage && (
+        <ImageLightbox
+          src={previewImage.src}
+          alt={previewImage.name}
+          onClose={() => setPreviewImage(null)}
+        />
+      )}
     </div>
   );
 }

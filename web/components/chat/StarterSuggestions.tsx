@@ -143,8 +143,8 @@ export default function StarterSuggestions({
   }
 
   return (
-    // max-w-3xl + px-4 与 Composer 的内层容器对齐，三行字从输入框左缘起头。
-    <div className="group/starters mx-auto w-full max-w-3xl px-4 pb-3">
+    // max-w-5xl + px-4 与 Composer 的内层容器对齐，三行字从输入框左缘起头。
+    <div className="group/starters mx-auto w-full max-w-5xl px-4 pb-3">
       {view.kind === "ready" && (
         <ul className="flex flex-col items-start">
           {view.items.map((item) => (

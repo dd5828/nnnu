@@ -218,6 +218,13 @@ async def test_image_ignored_without_vision_model(client):
     assert isinstance(user_content, str)
     assert "image_url" not in user_content
 
+    # 附件快照随用户消息落库：刷新后气泡上还能还原文件/图片
+    detail = (await client.get("/api/v1/sessions/sess-att")).json()
+    user_row = next(m for m in detail["messages"] if m["role"] == "user")
+    assert user_row["metadata"]["attachments"] == [
+        {"id": attachment["id"], "name": "图.png", "mime": "image/png"}
+    ]
+
 
 @pytest.mark.parametrize("model", ["openai:gpt-4o", "deepseek:deepseek-flash"])
 async def test_image_injected_for_vision_model(client, model):

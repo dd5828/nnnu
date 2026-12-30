@@ -24,7 +24,7 @@ import {
   scrollTopForContentEnd,
   tailSpacerHeight,
 } from "@/lib/chat-scroll";
-import { EMPTY_REFS } from "@/lib/refs";
+import { EMPTY_ATTACHMENTS, EMPTY_REFS } from "@/lib/refs";
 import { FLASH_MS, buildQuestionEntries, jumpTargetTop } from "@/lib/chat-rail";
 import ActiveTurnView from "./ActiveTurnView";
 import AssistantMessage from "./AssistantMessage";
@@ -62,7 +62,9 @@ export default function MessageList() {
   // 上一提交有没有进行中回合：终局那一提交要「盲写」占位（见 effect 里的注释）
   const prevTurnIdRef = useRef("");
 
-  const showEmpty = !sessionId && messages.length === 0 && !hasActive;
+  // 没有消息、也没有进行中回合就显示欢迎页——哪怕会话已经因为上传附件先建出来了
+  //（只认 sessionId 会让「刚贴一张图、还没发」变成整块空白）
+  const showEmpty = messages.length === 0 && !hasActive;
 
   /** 尾巴占位：把「回合顶 - 留白」的滚动目标补到物理可达（细节见文件头注释）。
    *  直接改 DOM 高度，不走 React 渲染。锚点（回合顶）在回合进行中每帧现读；
@@ -267,7 +269,7 @@ export default function MessageList() {
         data-testid="message-scroll"
         className="no-scrollbar overflow-anchor-none min-h-0 flex-1 overflow-y-auto"
       >
-        <div ref={columnRef} className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
+        <div ref={columnRef} className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6">
           {messages.map((message) =>
             message.role === "user" ? (
               <UserMessage
@@ -277,6 +279,7 @@ export default function MessageList() {
                 flashSeq={flash?.id === message.id ? flash.seq : null}
                 content={message.content}
                 refs={message.metadata.refs ?? EMPTY_REFS}
+                attachments={message.metadata.attachments ?? EMPTY_ATTACHMENTS}
               />
             ) : (
               <AssistantMessage key={message.id} message={message} />

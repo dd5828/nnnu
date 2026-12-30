@@ -507,11 +507,20 @@ class TurnRuntimeManager:
             # 引用先解析：快照（含 resolved 与解析时的归属）随消息一起落库，
             # 刷新后引用 chip 由它还原；查不到的项也进快照（resolved=false）
             ref_state = await self._resolve_turn_refs(request.refs)
+            metadata: dict[str, Any] = {}
+            if ref_state.snapshot:
+                metadata["refs"] = ref_state.snapshot
+            if request.attachments:
+                # 附件快照同理：刷新后消息气泡上仍要能显示发过的文件/图片缩略图
+                metadata["attachments"] = [
+                    {"id": item.id, "name": item.name, "mime": item.mime}
+                    for item in request.attachments
+                ]
             user_message = Message.new(
                 session_id=session.id,
                 role="user",
                 content=request.message,
-                metadata={"refs": ref_state.snapshot} if ref_state.snapshot else {},
+                metadata=metadata,
             )
             # 用户消息落库（ask_user 挂起时对会话列表可见）+ 标题
             await self._sessions.append_message(user_message)
