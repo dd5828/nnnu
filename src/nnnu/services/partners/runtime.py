@@ -269,7 +269,10 @@ class PartnerRuntime:
             language=session.language or "zh",
             config={
                 "forced_tools": list(partner.tools_enabled),
-                "suppressed_tools": list(partner.tools_disabled),
+                # ask_user 是网页聊天的暂停卡（等前端作答）；IM 渠道没有作答入口，模型一调它
+                # 回合就永远挂起（真机踩到过：对一条不完整的消息反问一句，QQ 侧永远等不到回复）。
+                # IM 回合统一屏蔽：想追问就写在正文里直接问。
+                "suppressed_tools": [*partner.tools_disabled, "ask_user"],
                 # 文件/沙箱/图像工具按这个根落盘：伴侣写自己的 workspace，
                 # 碰不到主人的主工作区（§7.11）
                 "workspace_root": str(self._partners.workspace_dir(partner.id)),

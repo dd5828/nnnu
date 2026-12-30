@@ -614,6 +614,31 @@ async def test_inbound_turn_uses_partner_workspace(service, manager):
     assert config["notebook_ids"] == ["nb-12345678"]
 
 
+async def test_inbound_turn_suppresses_ask_user(service, manager):
+    """IM 回合屏蔽 ask_user：它是网页聊天的暂停卡，IM 没有作答入口，模型一调就永远挂起。
+
+    真机踩到：QQ 侧发来一条不完整的消息，模型想反问就用 ask_user 发了张卡，QQ 永远等不到回复；
+    伴侣自己的 tools_disabled 仍然照常生效，两者合并进同一个 suppressed 集合。
+    """
+    partner = await _feishu_partner(service, soul="# 人格\n", tools_disabled=["exec"])
+    orchestrator = EchoOrchestrator()
+    dispatcher = _dispatcher(service, manager, RecordingAdapter("feishu"), orchestrator)
+
+    result = await dispatcher.handle_inbound(
+        InboundMessage(
+            partner_id=partner.id,
+            channel="feishu",
+            conversation="feishu:chat1",
+            sender_id="u1",
+            text="我",
+        )
+    )
+    assert result.status == "replied"
+    suppressed = orchestrator.contexts[-1].config["suppressed_tools"]
+    assert "ask_user" in suppressed
+    assert "exec" in suppressed
+
+
 async def test_inbound_allowlist_rejects_stranger(service, manager):
     partner = await _feishu_partner(service, allowlist=["owner"])
     adapter = RecordingAdapter("feishu")
