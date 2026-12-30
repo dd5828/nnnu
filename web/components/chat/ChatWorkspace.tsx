@@ -1,6 +1,6 @@
 "use client";
 
-/** Chat 工作台（§7.21 首页）：消息区 + 输入区；顶部状态条（连接/会话标题）。
+/** Chat 工作台（§7.21 首页）：消息区 + 输入区；会话标题与连接状态在全局页头里。
  *  会话列表已并入左侧全局导航栏（记忆下面、实验室上面），这里不再单独占一列。 */
 
 import { useEffect } from "react";
@@ -13,9 +13,6 @@ import StarterSuggestions from "./StarterSuggestions";
 export default function ChatWorkspace() {
   const { t } = useI18n();
   const init = useChatStore((s) => s.init);
-  const socketStatus = useChatStore((s) => s.socketStatus);
-  const sessionId = useChatStore((s) => s.sessionId);
-  const sessions = useChatStore((s) => s.sessions);
   const messages = useChatStore((s) => s.messages);
   // 只订布尔：流式 delta 换的是 active 整个对象，这里不需要逐帧重渲外壳/输入区/消息列表
   const hasActive = useChatStore((s) => s.active !== null);
@@ -29,29 +26,8 @@ export default function ChatWorkspace() {
     init();
   }, [init]);
 
-  const title = sessions.find((s) => s.id === sessionId)?.title ?? "";
-
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b border-border/70 px-4 py-2">
-        {title && <span className="truncate text-sm font-medium">{title}</span>}
-        <span role="status" className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted">
-          <span
-            className={`inline-block h-2 w-2 rounded-full ${
-              socketStatus === "open"
-                ? "bg-success"
-                : socketStatus === "closed"
-                  ? "bg-muted"
-                  : "animate-pulse bg-yellow-500"
-            }`}
-          />
-          {socketStatus === "open"
-            ? t("chat.connected")
-            : socketStatus === "closed"
-              ? t("chat.closed")
-              : t("chat.reconnecting")}
-        </span>
-      </div>
       {topError && (
         <div
           role="alert"

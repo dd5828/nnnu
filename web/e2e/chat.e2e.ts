@@ -57,8 +57,9 @@ test("① 流式一问一答：思考块与正文分离、KaTeX、成本摘要�
   // 正文完整渲染 + KaTeX 公式
   await expect(page.getByText("傅里叶变换把时域信号分解为频域分量。")).toBeVisible();
   await expect(page.locator(".katex").first()).toBeVisible();
-  // 会话标题 = 首条用户消息
+  // 会话标题 = 首条用户消息（侧栏 + 页头第一行都显示，不再单独占第二行）
   await expect(page.locator("aside").getByText(SESSION_TITLE).first()).toBeVisible();
+  await expect(page.getByTestId("chat-title")).toContainText(SESSION_TITLE);
 });
 
 test("② ask_user 中途提问弹窗：选择后回合继续", async ({ page }) => {
